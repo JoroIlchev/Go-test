@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"marquee/internal/store"
 )
@@ -27,6 +28,7 @@ type Worker struct {
 	log     *slog.Logger
 	queue   chan int64
 	options func(context.Context) Options
+	loc     *time.Location // for countdown boards; nil = the machine's zone
 }
 
 func NewWorker(st *store.Store, storage *Storage, tools Tools, log *slog.Logger) *Worker {
@@ -345,7 +347,14 @@ func (w *Worker) render(ctx context.Context, m *store.Media) error {
 	}
 	defer os.RemoveAll(dir)
 	out := filepath.Join(dir, "out.mp4")
-	job := sh.Job(images, audio, logo, out)
+	qr := ""
+	if sh.QR != nil {
+		qr = filepath.Join(dir, "qr.png")
+		if err := WriteQR(sh.QR.Text, qr, sh.QRPixels()); err != nil {
+			return err
+		}
+	}
+	job := sh.Job(images, audio, logo, qr, out)
 	for name, content := range job.Files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
 			return err
@@ -408,7 +417,14 @@ func (w *Worker) renderBoard(ctx context.Context, m *store.Media) error {
 	}
 	defer os.RemoveAll(dir)
 	out := filepath.Join(dir, "out.png")
-	job := b.Job(image, out)
+	qr := ""
+	if b.QR != "" {
+		qr = filepath.Join(dir, "qr.png")
+		if err := WriteQR(b.QR, qr, b.QRPixels()); err != nil {
+			return err
+		}
+	}
+	job := b.Resolved(time.Now().In(w.location())).Job(image, qr, out)
 	for name, content := range job.Files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
 			return err
@@ -428,6 +444,20 @@ func (w *Worker) renderBoard(ctx context.Context, m *store.Media) error {
 	return w.inspectWith(ctx, m)
 }
 
+// RenderNow renders a new item's recipe at once instead of in the queue,
+// for content that must be ready before the request returns.
+func (w *Worker) RenderNow(ctx context.Context, id int64) error {
+	m, err := w.store.Media(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := w.render(ctx, m); err != nil {
+		w.store.MarkMediaFailed(context.Background(), id, err.Error())
+		return err
+	}
+	return nil
+}
+
 // RerenderBoard draws a board again after its recipe changed, in place: the
 // item keeps its id, so every campaign showing it gets the new picture.
 func (w *Worker) RerenderBoard(ctx context.Context, id int64) error {
@@ -444,9 +474,52 @@ func (w *Worker) RerenderBoard(ctx context.Context, id int64) error {
 	}
 	if old.SHA256 != m.SHA256 {
 		w.dropUnused(ctx, &old)
+		w.log.Info("Таблото е обновено", "табло", m.Name)
 	}
-	w.log.Info("Таблото е обновено", "табло", m.Name)
 	return nil
+}
+
+// SetLocation sets the time zone countdown boards count the days in.
+func (w *Worker) SetLocation(loc *time.Location) { w.loc = loc }
+
+func (w *Worker) location() *time.Location {
+	if w.loc == nil {
+		return time.Local
+	}
+	return w.loc
+}
+
+// RefreshCountdowns draws every countdown board again for today; a board
+// whose text did not change keeps its file.
+func (w *Worker) RefreshCountdowns(ctx context.Context) {
+	boards, err := w.store.MediaWithRecipe(ctx, "image", `%"count_to":%`)
+	if err != nil {
+		w.log.Warn("Таблата с отброяване не се заредиха", "грешка", err)
+		return
+	}
+	for _, m := range boards {
+		if m.Status != "ready" {
+			continue
+		}
+		if err := w.RerenderBoard(ctx, m.ID); err != nil {
+			w.log.Warn("Таблото с отброяване не се обнови", "табло", m.Name, "грешка", err)
+		}
+	}
+}
+
+// RunCountdowns refreshes the countdown boards at start and just after
+// every local midnight until ctx ends.
+func (w *Worker) RunCountdowns(ctx context.Context) {
+	for {
+		w.RefreshCountdowns(ctx)
+		now := time.Now().In(w.location())
+		next := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 1, 0, 0, now.Location())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(next.Sub(now)):
+		}
+	}
 }
 
 func (w *Worker) ffmpeg(ctx context.Context, args []string) error {

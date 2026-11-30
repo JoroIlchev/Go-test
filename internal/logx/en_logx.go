@@ -33,6 +33,8 @@ func init() {
 		"беше":                 "was",
 		"видео":                "video",
 		"табло":                "board",
+		"текст":                "text",
+		"от":                   "by",
 		"резултат":             "result",
 		"секунди":              "seconds",
 		"нови медийни файлове": "new media files",

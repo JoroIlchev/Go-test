@@ -306,6 +306,9 @@ func (s *Server) checkSpec(r *http.Request, spec campaign.Spec, owner *store.Nod
 	if err != nil {
 		return err.Error()
 	}
+	if spec.Emergency {
+		return "emergency messages are made with the emergency button"
+	}
 	if owner.House {
 		if publish && spec.PerDay == 0 {
 			return "set how many times a day the ad plays"

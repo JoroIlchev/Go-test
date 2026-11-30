@@ -29,6 +29,8 @@ type Slideshow struct {
 	RepeatToS int `json:"repeat_to_s,omitempty"`
 	// Logo is burned into a corner of the whole video (the client's brand).
 	Logo *Logo `json:"logo,omitempty"`
+	// QR is a code burned into a corner of the whole video.
+	QR *QRMark `json:"qr,omitempty"`
 }
 
 // Logo puts an image over a corner of every frame.
@@ -221,11 +223,29 @@ func (sh *Slideshow) Normalize() error {
 		if lg.Size == "" {
 			lg.Size = "m"
 		}
-		if lg.Corner != "tl" && lg.Corner != "tr" && lg.Corner != "bl" && lg.Corner != "br" {
+		if !validCorner(lg.Corner) {
 			return fmt.Errorf("invalid logo corner %q", lg.Corner)
 		}
 		if _, ok := logoSizes[lg.Size]; !ok {
 			return fmt.Errorf("invalid logo size %q", lg.Size)
+		}
+	}
+	if q := sh.QR; q != nil {
+		var err error
+		if q.Text, err = checkQRText(q.Text); err != nil {
+			return err
+		}
+		if q.Corner == "" {
+			q.Corner = "br"
+		}
+		if q.Size == "" {
+			q.Size = "m"
+		}
+		if !validCorner(q.Corner) {
+			return fmt.Errorf("invalid QR corner %q", q.Corner)
+		}
+		if _, ok := qrSizes[q.Size]; !ok {
+			return fmt.Errorf("invalid QR size %q", q.Size)
 		}
 	}
 	total := 0
@@ -287,9 +307,33 @@ type Job struct {
 	Files map[string]string
 }
 
-// Job builds the render. images are the slide files in order; audio and
-// logo may be empty.
-func (sh Slideshow) Job(images []string, audio, logo, out string) Job {
+func validCorner(c string) bool { return c == "tl" || c == "tr" || c == "bl" || c == "br" }
+
+// cornerXY places an overlay in a corner of the frame, margin pixels in.
+func cornerXY(corner string, margin int) (x, y string) {
+	m := strconv.Itoa(margin)
+	x, y = m, m
+	if corner == "tr" || corner == "br" {
+		x = "W-w-" + m
+	}
+	if corner == "bl" || corner == "br" {
+		y = "H-h-" + m
+	}
+	return x, y
+}
+
+// QRPixels is the size to draw the video's QR code at.
+func (sh Slideshow) QRPixels() int {
+	w, h := sh.Size()
+	if sh.QR == nil {
+		return 0
+	}
+	return int(float64(min(w, h)) * qrSizes[sh.QR.Size])
+}
+
+// Job builds the render. images are the slide files in order; audio, logo
+// and qr (the code drawn at QRPixels) may be empty.
+func (sh Slideshow) Job(images []string, audio, logo, qr, out string) Job {
 	w, h := sh.Size()
 	n := len(sh.Items)
 	t := sh.TransitionS
@@ -351,21 +395,21 @@ func (sh Slideshow) Job(images []string, audio, logo, out string) Job {
 		}
 	}
 	inputs := n
+	side := min(w, h)
+	// The logo and the QR code stay put over the transitions and fade with the picture.
 	if logo != "" && sh.Logo != nil {
-		// The logo stays put over the transitions and fades with the picture.
 		args = append(args, "-i", logo)
-		side := min(w, h)
-		margin := strconv.Itoa(side * 4 / 100)
-		x, y := margin, margin
-		if sh.Logo.Corner == "tr" || sh.Logo.Corner == "br" {
-			x = "W-w-" + margin
-		}
-		if sh.Logo.Corner == "bl" || sh.Logo.Corner == "br" {
-			y = "H-h-" + margin
-		}
+		x, y := cornerXY(sh.Logo.Corner, side*4/100)
 		fmt.Fprintf(&g, "[%d:v]trim=end_frame=1,scale=%d:-2,format=rgba[logo];\n%s[logo]overlay=%s:%s:eof_action=repeat[lg];\n",
 			inputs, int(float64(side)*logoSizes[sh.Logo.Size])&^1, last, x, y)
 		last = "[lg]"
+		inputs++
+	}
+	if qr != "" && sh.QR != nil {
+		args = append(args, "-i", qr)
+		x, y := cornerXY(sh.QR.Corner, side*4/100)
+		fmt.Fprintf(&g, "[%d:v]trim=end_frame=1,format=rgba[qr];\n%s[qr]overlay=%s:%s:eof_action=repeat[qd];\n", inputs, last, x, y)
+		last = "[qd]"
 		inputs++
 	}
 	// Fade in from and out to black so the loop on the screen restarts cleanly.

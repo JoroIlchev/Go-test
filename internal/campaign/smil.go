@@ -46,6 +46,7 @@ type Segment struct {
 	Items      []PlanItem
 	Audio      *store.Media // background music, looped
 	versions   []int64      // campaign versions it plays
+	emergency  bool         // an emergency message: no own ads cut into it
 }
 
 type PlanItem struct {
@@ -83,6 +84,7 @@ func (b Builder) Plan(now time.Time, playables []Playable, media map[int64]*stor
 		s := Segment{Start: seg.Start, End: seg.End}
 		for _, p := range seg.Values {
 			s.versions = append(s.versions, p.VersionID)
+			s.emergency = s.emergency || p.Spec.Emergency
 			items, audio := b.playlist(p, from, media)
 			s.Items = append(s.Items, items...)
 			if s.Audio == nil {

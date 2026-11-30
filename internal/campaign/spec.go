@@ -29,7 +29,13 @@ type Spec struct {
 	// Zone splits the screen: the playlist plays in the rest of it while
 	// the zone loops its own pictures beside it.
 	Zone *Zone `json:"zone,omitempty"`
+	// Emergency marks a message made with the emergency button: it covers
+	// everything else, own ads included, until it is stopped.
+	Emergency bool `json:"emergency,omitempty"`
 }
+
+// EmergencyPriority is above anything a campaign can choose.
+const EmergencyPriority = 2
 
 // Zone is a strip along one side of the screen. It holds pictures only:
 // cheap players decode one video at a time.
@@ -103,6 +109,9 @@ func (s Spec) MediaIDs() []int64 {
 // Rule converts the schedule fields, interpreting dates in loc.
 func (s Spec) Rule(loc *time.Location) (schedule.Rule, error) {
 	r := schedule.Rule{Days: s.Days, TimeFrom: s.TimeFrom, TimeTo: s.TimeTo, Priority: s.Priority}
+	if s.Emergency {
+		r.Priority = EmergencyPriority
+	}
 	var err error
 	if s.Start != "" {
 		if r.Start, err = time.ParseInLocation(localLayout, s.Start, loc); err != nil {

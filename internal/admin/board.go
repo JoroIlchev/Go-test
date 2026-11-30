@@ -2,6 +2,7 @@ package admin
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"marquee/internal/auth"
@@ -74,6 +75,21 @@ func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 	s.worker.Enqueue(m.ID)
 	s.audit(r, "media.board", node.ID, name)
 	writeJSON(w, http.StatusAccepted, s.toMediaDTO(u, m, s.nodeLookup(r)))
+}
+
+// qrImage draws a QR code for the editors' previews.
+func (s *Server) qrImage(w http.ResponseWriter, r *http.Request) {
+	text := r.URL.Query().Get("text")
+	px, _ := strconv.Atoi(r.URL.Query().Get("px"))
+	if text == "" || len(text) > 1200 {
+		writeErr(w, http.StatusBadRequest, "text required")
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	if err := media.EncodeQR(w, text, min(max(px, 64), 1024)); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+	}
 }
 
 // boardFor loads the board item at {id} that u may see, or answers the request.

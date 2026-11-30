@@ -157,6 +157,11 @@ func (s *Store) MarkMediaReady(ctx context.Context, id int64, p MediaProbe) erro
 	return err
 }
 
+// MediaWithRecipe returns the items of kind whose recipe matches the LIKE pattern.
+func (s *Store) MediaWithRecipe(ctx context.Context, kind, like string) ([]*Media, error) {
+	return s.queryMedia(ctx, `SELECT `+mediaCols+` FROM media WHERE kind = ? AND recipe LIKE ?`, kind, like)
+}
+
 // SetMediaRecipe replaces the recipe of a rendered item (a board being
 // edited); the worker then renders it again in place.
 func (s *Store) SetMediaRecipe(ctx context.Context, id int64, recipe string) error {

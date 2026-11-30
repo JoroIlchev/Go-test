@@ -7,6 +7,7 @@ import { MediaLibrary } from "./MediaLibrary";
 import { CampaignList } from "./CampaignList";
 import { PollCard } from "./PollCard";
 import { BrandCard } from "./BrandCard";
+import { EmergencyCard } from "./EmergencyCard";
 import { t } from "./i18n";
 
 interface Props {
@@ -77,6 +78,7 @@ export function NodePanel({ me, idx, node, serverTime, onChange, onSelect }: Pro
         {canDelete && <button className="ghost danger" onClick={remove}>{t("Изтрий")}</button>}
       </div>
       {error && <div className="error">{error}</div>}
+      <EmergencyCard node={node} />
 
       <div className="tabs">
         <button className={tab === "overview" ? "on" : ""} onClick={() => setTab("overview")}>{t("Общ преглед")}</button>

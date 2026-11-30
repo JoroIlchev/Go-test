@@ -82,3 +82,24 @@ func TestSpotsWithoutContentOrDue(t *testing.T) {
 		t.Fatalf("spots without content: %v %v", segs, versions)
 	}
 }
+
+// An emergency message covers the client's content and no own ad cuts into it.
+func TestEmergencyCoversEverything(t *testing.T) {
+	media := map[int64]*store.Media{
+		1: {ID: 1, Kind: "image", SHA256: "shop", Ext: "jpg", Status: "ready"},
+		2: {ID: 2, Kind: "video", SHA256: "ad", Ext: "mp4", Status: "ready", DurationMS: 14200},
+		3: {ID: 3, Kind: "image", SHA256: "closed", Ext: "png", Status: "ready"},
+	}
+	shop := mustRule(t, Spec{Items: []Item{{MediaID: 1, DurationS: 8}}, Priority: 1})
+	shop.VersionID = 1
+	ad := mustRule(t, Spec{Items: []Item{{MediaID: 2}}, PerDay: 24})
+	ad.VersionID = 2
+	alarm := mustRule(t, Spec{Items: []Item{{MediaID: 3, DurationS: 30}}, Emergency: true})
+	alarm.VersionID = 3
+
+	from := time.Date(2026, 11, 16, 9, 0, 0, 0, sofia)
+	segs, versions := Builder{Loc: sofia}.Plan(from, []Playable{shop, ad, alarm}, media)
+	if len(segs) != 1 || segs[0].Items[0].Media.ID != 3 || len(versions) != 1 {
+		t.Fatalf("the emergency message alone: %d segments, versions %v", len(segs), versions)
+	}
+}

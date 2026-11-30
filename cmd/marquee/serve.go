@@ -124,6 +124,7 @@ func run(ctx context.Context, c *config, log *slog.Logger, logs *logx.DailyFile)
 		log.Info("ffmpeg е наличен", "път", tools.FFmpeg)
 	}
 	worker := media.NewWorker(st, storage, tools, log)
+	worker.SetLocation(loc)
 	worker.SetOptions(func(ctx context.Context) media.Options {
 		set, err := ops.Load(ctx, st)
 		if err != nil {
@@ -188,6 +189,7 @@ func run(ctx context.Context, c *config, log *slog.Logger, logs *logx.DailyFile)
 
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error { worker.Run(gctx); return nil })
+	g.Go(func() error { worker.RunCountdowns(gctx); return nil })
 	g.Go(func() error { monitor.Run(gctx); return nil })
 	g.Go(func() error { backup.Run(gctx); return nil })
 	for _, srv := range servers {

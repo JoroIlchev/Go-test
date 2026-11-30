@@ -144,8 +144,12 @@ export interface Board {
   w: number;
   h: number;
   title: string;
+  subtitle?: string;
   rows: BoardRow[];
   footer?: string;
+  qr?: string;
+  /** A date (YYYY-MM-DD); {дни} / {days} in the texts become the days left. */
+  count_to?: string;
   font: TextStyle["font"];
   background: string;
   image_id?: number;
@@ -484,6 +488,13 @@ export interface Slideshow {
   text_style: TextStyle;
   repeat_to_s?: number;
   logo?: SlideshowLogo;
+  qr?: SlideshowQR;
+}
+
+export interface SlideshowQR {
+  text: string;
+  corner: "tl" | "tr" | "bl" | "br";
+  size: "s" | "m" | "l";
 }
 
 /** The look of a slideshow without its pictures. */

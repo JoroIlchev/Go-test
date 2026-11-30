@@ -44,8 +44,11 @@ func init() {
 		"Правене на видео от снимки":                                            "Making a video from images",
 		"видеото не можа да се направи: %w":                                     "the video could not be made: %w",
 		"таблото не можа да се направи: %w":                                     "the board could not be made: %w",
-		"Таблото е обновено":                                                    "Board updated",
-		"повторението на видеото не успя: %w":                                   "repeating the video failed: %w",
-		"шрифтът %s не е намерен (сложете го в tools\\fonts)":                   "font %s not found (put it into tools\\fonts)",
+		"{дни}":              "{days}",
+		"Таблото е обновено": "Board updated",
+		"Таблата с отброяване не се заредиха":                 "Could not load the countdown boards",
+		"Таблото с отброяване не се обнови":                   "A countdown board was not updated",
+		"повторението на видеото не успя: %w":                 "repeating the video failed: %w",
+		"шрифтът %s не е намерен (сложете го в tools\\fonts)": "font %s not found (put it into tools\\fonts)",
 	})
 }

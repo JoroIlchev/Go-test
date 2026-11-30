@@ -81,6 +81,8 @@ var actionLabels = map[string]string{
 	"media.convert":      "Конвертиране на видео",
 	"media.render":       "Видео от снимки",
 	"media.board":        "Направено табло",
+	"emergency.start":    "Пуснато спешно съобщение",
+	"emergency.stop":     "Спряно спешно съобщение",
 	"media.board_edit":   "Обновено табло",
 	"node.create":        "Създадено звено",
 	"node.rename":        "Преименувано звено",

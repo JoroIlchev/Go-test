@@ -38,43 +38,87 @@ const TEMPLATES: [string, Pick<Board, "title" | "rows" | "footer">][] = [
 const MAX_ROWS = 30;
 const len = (s: string) => [...s.trim()].length;
 
+/** Days left until the countdown date, as the hub counts them. */
+function daysLeft(to: string): number {
+  const [y, m, d] = to.split("-").map(Number);
+  if (!y) return 0;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.max(0, Math.round((new Date(y, m - 1, d).getTime() - today.getTime()) / 86400000));
+}
+
+/** The board with {дни} / {days} filled in, as it will be drawn today. */
+function resolved(b: Board): Board {
+  if (!b.count_to) return b;
+  const n = String(daysLeft(b.count_to));
+  const fill = (s = "") => s.split("{дни}").join(n).split("{days}").join(n);
+  return { ...b, title: fill(b.title), subtitle: fill(b.subtitle), footer: fill(b.footer),
+    rows: b.rows.map((x) => ({ name: fill(x.name), value: fill(x.value) })) };
+}
+
 /** Where everything goes, as the hub draws it (media/board.go). */
 function layout(b: Board) {
   const w = b.w, h = b.h;
-  const margin = Math.floor((Math.min(w, h) * 6) / 100);
-  const fitWidth = (runes: number) => Math.floor((w - 2 * margin) / (0.58 * Math.max(runes, 1)));
+  const side = Math.min(w, h);
+  const margin = Math.floor((side * 6) / 100);
+  let left = margin, right = w - margin;
   let top = margin, bottom = h - margin;
+  const qrPx = b.qr?.trim() ? Math.floor((side * 26) / 100) : 0;
+  const beside = w * 5 >= h * 6;
+  if (qrPx && beside) right -= qrPx + margin;
+  const fitWidth = (runes: number, width: number) => Math.floor(width / (0.58 * Math.max(runes, 1)));
   let footer: { y: number; fs: number } | undefined;
   if (b.footer?.trim()) {
-    const fs = Math.max(12, Math.min(Math.floor((h * 4) / 100), fitWidth(len(b.footer))));
+    const fs = Math.max(12, Math.min(Math.floor((h * 4) / 100), fitWidth(len(b.footer), right - left)));
     bottom -= fs;
     footer = { y: bottom, fs };
     bottom -= Math.floor(fs / 2);
   }
-  const rows = b.rows.filter((x) => x.name.trim() || x.value?.trim());
-  let titleFS = 0, titleH = 0;
-  if (b.title.trim()) {
-    titleFS = Math.min(Math.floor((h * 11) / 100), Math.floor((w * 12) / 100), fitWidth(len(b.title)));
-    titleH = rows.length ? Math.floor((titleFS * 3) / 2) : titleFS;
+  let qr: { x: number; y: number; px: number } | undefined;
+  if (qrPx) {
+    if (beside) qr = { x: w - margin - qrPx, y: h - margin - qrPx, px: qrPx };
+    else {
+      bottom -= qrPx;
+      qr = { x: Math.floor((w - qrPx) / 2), y: bottom, px: qrPx };
+      bottom -= Math.floor(margin / 2);
+    }
   }
+  const rows = b.rows.filter((x) => x.name.trim() || x.value?.trim());
+  let titleFS = 0, subFS = 0, headH = 0;
+  if (b.title.trim()) {
+    titleFS = Math.min(Math.floor((h * 11) / 100), Math.floor((w * 12) / 100), fitWidth(len(b.title), w - 2 * margin));
+    headH = titleFS;
+  }
+  if (b.subtitle?.trim()) {
+    subFS = Math.min(Math.floor((h * 6) / 100), fitWidth(len(b.subtitle), w - 2 * margin));
+    if (titleFS) {
+      subFS = Math.min(subFS, Math.floor((titleFS * 3) / 4));
+      headH += Math.floor(titleFS / 3);
+    }
+    headH += subFS;
+  }
+  if (rows.length && headH) headH += Math.floor(Math.max(titleFS, subFS) / 2);
   let fs = 0, rowH = 0;
   if (rows.length) {
     const longest = Math.max(...rows.map((x) => len(x.name) + len(x.value ?? "") + 3));
-    rowH = (bottom - top - titleH) / rows.length;
-    fs = Math.min(Math.floor(rowH * 0.55), Math.floor((h * 7) / 100), fitWidth(longest));
+    rowH = (bottom - top - headH) / rows.length;
+    fs = Math.min(Math.floor(rowH * 0.55), Math.floor((h * 7) / 100), fitWidth(longest, right - left));
     if (titleFS) fs = Math.min(fs, Math.floor((titleFS * 3) / 4));
     fs = Math.max(fs, 10);
     rowH = Math.min(rowH, fs * 2.2);
   }
-  top += Math.trunc((bottom - top - titleH - Math.trunc(rowH * rows.length)) / 2);
+  top += Math.trunc((bottom - top - headH - Math.trunc(rowH * rows.length)) / 2);
   const title = titleFS ? { y: top, fs: titleFS } : undefined;
-  top += titleH;
-  return { margin, footer, title, rows, fs, rowH, top };
+  const subtitle = subFS ? { y: top + (titleFS ? titleFS + Math.floor(titleFS / 3) : 0), fs: subFS } : undefined;
+  top += headH;
+  return { left, right, footer, qr, title, subtitle, rows, fs, rowH, top };
 }
 
-function Preview({ b, bg }: { b: Board; bg?: Media }) {
+function Preview({ board, bg }: { board: Board; bg?: Media }) {
+  const b = resolved(board);
   const L = layout(b);
   const family = FONTS.find((f) => f[0] === b.font)?.[2] ?? "sans-serif";
+  const mid = (L.left + L.right) / 2;
   return (
     <svg className="board-preview" viewBox={`0 0 ${b.w} ${b.h}`} style={{ aspectRatio: `${b.w} / ${b.h}` }} fontFamily={family} fontWeight={700}>
       <rect width={b.w} height={b.h} fill={b.background} />
@@ -83,18 +127,20 @@ function Preview({ b, bg }: { b: Board; bg?: Media }) {
         <rect width={b.w} height={b.h} fill="#000" opacity={0.6} />
       </>}
       {L.title && <text x={b.w / 2} y={L.title.y + L.title.fs * 0.9} fontSize={L.title.fs} fill={b.title_color} textAnchor="middle">{b.title.trim()}</text>}
+      {L.subtitle && <text x={b.w / 2} y={L.subtitle.y + L.subtitle.fs * 0.9} fontSize={L.subtitle.fs} fill={b.value_color} textAnchor="middle">{b.subtitle?.trim()}</text>}
       {L.rows.map((row, i) => {
         const rowTop = L.top + L.rowH * i;
         const base = rowTop + L.rowH / 2 + L.fs * 0.35;
         return (
           <g key={i}>
-            {i > 0 && <rect x={L.margin} y={rowTop} width={b.w - 2 * L.margin} height={Math.max(1, Math.floor(L.fs / 20))} fill={b.value_color} opacity={0.3} />}
-            <text x={L.margin} y={base} fontSize={L.fs} fill={b.text_color}>{row.name.trim()}</text>
-            <text x={b.w - L.margin} y={base} fontSize={L.fs} fill={b.value_color} textAnchor="end">{row.value?.trim()}</text>
+            {i > 0 && <rect x={L.left} y={rowTop} width={L.right - L.left} height={Math.max(1, Math.floor(L.fs / 20))} fill={b.value_color} opacity={0.3} />}
+            <text x={L.left} y={base} fontSize={L.fs} fill={b.text_color}>{row.name.trim()}</text>
+            <text x={L.right} y={base} fontSize={L.fs} fill={b.value_color} textAnchor="end">{row.value?.trim()}</text>
           </g>
         );
       })}
-      {L.footer && <text x={b.w / 2} y={L.footer.y + L.footer.fs * 0.9} fontSize={L.footer.fs} fill={b.text_color} textAnchor="middle">{b.footer?.trim()}</text>}
+      {L.qr && <image href={`/api/qr?px=${L.qr.px}&text=${encodeURIComponent(b.qr!.trim())}`} x={L.qr.x} y={L.qr.y} width={L.qr.px} height={L.qr.px} />}
+      {L.footer && <text x={mid} y={L.footer.y + L.footer.fs * 0.9} fontSize={L.footer.fs} fill={b.text_color} textAnchor="middle">{b.footer?.trim()}</text>}
     </svg>
   );
 }
@@ -135,7 +181,7 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
     }).catch(() => {});
     if (edit) {
       api<{ name: string; board: Board }>("GET", `/api/media/${edit.id}/board`).then((r) => {
-        setB({ ...r.board, footer: r.board.footer ?? "" });
+        setB({ ...r.board, footer: r.board.footer ?? "", subtitle: r.board.subtitle ?? "", qr: r.board.qr ?? "" });
         setCustom(!SIZES.some(([v]) => v === `${r.board.w}x${r.board.h}`));
         setLoaded(true);
       }).catch((e) => setError(errorText(e)));
@@ -159,7 +205,7 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
     setBusy(true);
     setError("");
     try {
-      const board = { ...b, rows: rows.filter((x) => x.name.trim() || x.value?.trim()) };
+      const board = { ...b, rows: rows.filter((x) => x.name.trim() || x.value?.trim()), qr: b.qr?.trim() || undefined };
       const m = edit
         ? await api<Media>("PUT", `/api/media/${edit.id}/board`, { board })
         : await api<Media>("POST", "/api/media/board", { node_id: nodeId, name: name.trim() || b.title.trim(), board });
@@ -196,6 +242,7 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
                 </>
               )}
               <label>{t("Заглавие")}<input value={b.title} maxLength={80} onChange={(e) => set({ title: e.target.value })} /></label>
+              <label>{t("Подзаглавие (по желание)")}<input value={b.subtitle ?? ""} maxLength={160} onChange={(e) => set({ subtitle: e.target.value })} /></label>
               <h4>{t("Редове")}</h4>
               <ol className="board-rows">
                 {rows.map((row, i) => (
@@ -213,10 +260,21 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
               </ol>
               {rows.length < MAX_ROWS && <button className="ghost" type="button" onClick={() => set({ rows: [...rows, { name: "", value: "" }] })}>+ {t("Ред")}</button>}
               <label>{t("Бележка отдолу (по желание)")}<input value={b.footer ?? ""} maxLength={160} onChange={(e) => set({ footer: e.target.value })} /></label>
+              <label>{t("QR код (по желание): адрес, телефон или Wi-Fi")}
+                <input value={b.qr ?? ""} maxLength={300} placeholder="https://…" onChange={(e) => set({ qr: e.target.value })} />
+              </label>
+              <label>{t("Отброяване до дата (по желание)")}
+                <input type="date" value={b.count_to ?? ""} onChange={(e) => set({ count_to: e.target.value || undefined })} />
+              </label>
+              {b.count_to && (
+                <p className="muted small">
+                  {t("Напишете {дни} в заглавието или в ред, напр. „До Коледа остават {дни} дни“. Хъбът обновява таблото всяка нощ.")}
+                </p>
+              )}
             </div>
 
             <div className="ss-options">
-              <Preview b={b} bg={bg} />
+              <Preview board={b} bg={bg} />
               <label>{t("Размер")}
                 <select value={sizeKey} onChange={(e) => {
                   if (e.target.value === "custom") { setCustom(true); return; }

@@ -22,6 +22,8 @@ func init() {
 		"Сменена обработка при качване":       "Upload processing changed",
 		"Сменен бранд":                        "Brand changed",
 		"Направено табло":                     "Board made",
+		"Пуснато спешно съобщение":            "Emergency message started",
+		"Спряно спешно съобщение":             "Emergency message stopped",
 		"Обновено табло":                      "Board updated",
 		"Табло":                               "Board",
 		"Таблото не можа да се обнови":        "The board could not be updated",

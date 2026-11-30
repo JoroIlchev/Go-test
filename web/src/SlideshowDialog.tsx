@@ -44,6 +44,7 @@ const COLORS = ["#ffffff", "#ffcc00", "#ff3b30", "#34c759", "#000000"];
 const POSITIONS: [NonNullable<Slide["text_pos"]>, string][] = [["top", "Горе"], ["center", "В средата"], ["bottom", "Долу"]];
 const CORNERS: [SlideshowLogo["corner"], string][] = [["tl", "Горе вляво"], ["tr", "Горе вдясно"], ["bl", "Долу вляво"], ["br", "Долу вдясно"]];
 const LOGO_SIZES: [SlideshowLogo["size"], string, number][] = [["s", "Малко", 0.12], ["m", "Средно", 0.18], ["l", "Голямо", 0.26]];
+const QR_SIZES: [SlideshowLogo["size"], string, number][] = [["s", "Малко", 0.2], ["m", "Средно", 0.28], ["l", "Голямо", 0.36]];
 
 // Ready-made looks; names are Bulgarian keys, translated where shown.
 const BUILTIN_STYLES: [string, SlideshowStyle][] = [
@@ -170,6 +171,8 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
   const brandLogo = brand?.logo ?? null;
   const logo = sh.logo;
   const setLogo = (p: Partial<SlideshowLogo>) => logo && set({ logo: { ...logo, ...p } });
+  const qr = sh.qr;
+  const setQR = (p: Partial<NonNullable<Slideshow["qr"]>>) => qr && set({ qr: { ...qr, ...p } });
 
   return (
     <div className="modal-back" onClick={onClose}>
@@ -263,6 +266,10 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
                   fontSize: `calc(${SIZES.find((x) => x[0] === st.size)?.[2] ?? 0.065} * 100cqmin)`,
                 }}>{shown.text.trim()}</div>
               )}
+              {qr?.text.trim() && (
+                <img className={`ss-logo corner-${qr.corner}`} src={`/api/qr?px=256&text=${encodeURIComponent(qr.text.trim())}`} alt=""
+                  style={{ width: `calc(${QR_SIZES.find((x) => x[0] === qr.size)?.[2] ?? 0.28} * 100cqmin)` }} />
+              )}
               {logo && (
                 <img className={`ss-logo corner-${logo.corner}`} src={`/api/media/${logo.media_id}/file`} alt=""
                   style={{ width: `calc(${LOGO_SIZES.find((x) => x[0] === logo.size)?.[2] ?? 0.18} * 100cqmin)` }} />
@@ -323,6 +330,31 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
                 )}
               </fieldset>
             )}
+
+            <fieldset>
+              <legend>{t("QR код")}</legend>
+              <label className="check">
+                <input type="checkbox" checked={!!qr} onChange={(e) => set({ qr: e.target.checked ? { text: "", corner: "br", size: "m" } : undefined })} />
+                {t("QR код в ъгъла (сайт, меню, отзиви, Wi-Fi)")}
+              </label>
+              {qr && (
+                <>
+                  <input value={qr.text} maxLength={300} placeholder="https://…" onChange={(e) => setQR({ text: e.target.value })} />
+                  <div className="grid2">
+                    <label>{t("Ъгъл")}
+                      <select value={qr.corner} onChange={(e) => setQR({ corner: e.target.value as SlideshowLogo["corner"] })}>
+                        {CORNERS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
+                      </select>
+                    </label>
+                    <label>{t("Размер")}
+                      <select value={qr.size} onChange={(e) => setQR({ size: e.target.value as SlideshowLogo["size"] })}>
+                        {QR_SIZES.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                </>
+              )}
+            </fieldset>
 
             <label>{t("Преход между снимките")}
               <select value={sh.transition} onChange={(e) => set({ transition: e.target.value })}>
@@ -387,7 +419,7 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
           {replaceLabel && (
             <label className="check small"><input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} /> {replaceLabel}</label>
           )}
-          <button className="primary" disabled={busy || items.length === 0 || tooShort} onClick={submit}>
+          <button className="primary" disabled={busy || items.length === 0 || tooShort || (!!qr && !qr.text.trim())} onClick={submit}>
             {busy ? t("Изпращане…") : t("Направи видео")}
           </button>
         </div>

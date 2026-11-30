@@ -269,6 +269,10 @@ details.prep[open] summary { margin-bottom: 4px; }
 .board-templates { flex-wrap: wrap; margin-bottom: 8px; }
 .board-color-label { min-width: 150px; }
 @media (max-width: 700px) { .board-rows li { grid-template-columns: 1fr 1fr; } .board-rows .pl-actions { grid-column: 1 / -1; } }
+.card.emergency { border-color: var(--danger); }
+.card.emergency.on { background: color-mix(in srgb, var(--danger) 12%, var(--surface)); }
+.emergency-form { display: grid; gap: 8px; margin-top: 8px; }
+.danger-bg { background: var(--danger); border-color: var(--danger); }
 .style-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
 .style-bar label { flex: 1 1 200px; }
 .preview-main { position: absolute; inset: 0; display: grid; place-items: center; }

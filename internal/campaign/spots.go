@@ -39,7 +39,7 @@ func (b Builder) insertSpots(segs []Segment, spots []*Playable, from, to time.Ti
 			var covered []schedule.Interval
 			var total time.Duration
 			for _, s := range segs {
-				if len(s.Items) == 0 {
+				if len(s.Items) == 0 || s.emergency {
 					continue
 				}
 				for _, a := range allowed {
@@ -69,9 +69,26 @@ func (b Builder) insertSpots(segs []Segment, spots []*Playable, from, to time.Ti
 		}
 	}
 	for _, br := range breaks {
-		segs = carve(segs, br, to)
+		if !overlapsEmergency(segs, br, to) {
+			segs = carve(segs, br, to)
+		}
 	}
 	return segs
+}
+
+// overlapsEmergency reports whether an ad pushed back by the ones before it
+// would run into an emergency message.
+func overlapsEmergency(segs []Segment, br Segment, to time.Time) bool {
+	for _, s := range segs {
+		end := s.End
+		if end.IsZero() {
+			end = to
+		}
+		if s.emergency && br.Start.Before(end) && s.Start.Before(br.End) {
+			return true
+		}
+	}
+	return false
 }
 
 // spotLength is how long one showing of the ad takes, in whole seconds so
