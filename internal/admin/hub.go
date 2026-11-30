@@ -86,6 +86,8 @@ var actionLabels = map[string]string{
 	"node.poll":          "Сменен график на проверките",
 	"node.prep":          "Сменена обработка при качване",
 	"node.brand":         "Сменен бранд",
+	"style.create":       "Запазен стил за видео",
+	"style.delete":       "Изтрит стил за видео",
 	"device.pair":        "Свързано устройство",
 	"device.create":      "Добавено устройство",
 	"device.update":      "Променено устройство",

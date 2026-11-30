@@ -263,6 +263,8 @@ details.prep[open] summary { margin-bottom: 4px; }
 .row-actions { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; }
 .screen16x9 { position: relative; width: min(100%, calc(65vh * 16 / 9)); margin: 0 auto; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
 .screen16x9 img, .screen16x9 video { position: absolute; inset: 0; width: 100%; height: 100%; }
+.style-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+.style-bar label { flex: 1 1 200px; }
 .preview-main { position: absolute; inset: 0; display: grid; place-items: center; }
 .zone-grid { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; align-items: start; }
 .zone-layout { position: relative; aspect-ratio: 16 / 9; background: #0d0f14; border-radius: 6px; overflow: hidden; font-size: 12px; }

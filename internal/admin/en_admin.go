@@ -21,6 +21,8 @@ func init() {
 		"Сменен график на проверките":         "Check schedule changed",
 		"Сменена обработка при качване":       "Upload processing changed",
 		"Сменен бранд":                        "Brand changed",
+		"Запазен стил за видео":               "Video style saved",
+		"Изтрит стил за видео":                "Video style deleted",
 		"Свързано устройство":                 "Device paired",
 		"Добавено устройство":                 "Device added",
 		"Променено устройство":                "Device changed",

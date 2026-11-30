@@ -464,6 +464,28 @@ export interface Slideshow {
   logo?: SlideshowLogo;
 }
 
+/** The look of a slideshow without its pictures. */
+export interface SlideshowStyle {
+  transition: string;
+  transition_s: number;
+  motion: boolean;
+  background: Slideshow["background"];
+  portrait: boolean;
+  text_style: TextStyle;
+  repeat_to_s?: number;
+  logo_corner?: SlideshowLogo["corner"];
+  logo_size?: SlideshowLogo["size"];
+}
+
+export interface SavedStyle {
+  id: number;
+  node_id: number;
+  name: string;
+  style: SlideshowStyle;
+  owner_name: string;
+  can_delete: boolean;
+}
+
 export interface SlideshowLogo {
   media_id: number;
   corner: "tl" | "tr" | "bl" | "br";

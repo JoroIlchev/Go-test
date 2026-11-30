@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { api, errorText, type Media, type NodeBrand, type Slide, type Slideshow, type SlideshowLogo, type TextStyle } from "./api";
+import {
+  api, errorText, type Media, type NodeBrand, type SavedStyle, type Slide, type Slideshow, type SlideshowLogo, type SlideshowStyle, type TextStyle,
+} from "./api";
 import { formatDuration } from "./model";
 import { locale, t } from "./i18n";
 
@@ -43,6 +45,20 @@ const POSITIONS: [NonNullable<Slide["text_pos"]>, string][] = [["top", "Горе
 const CORNERS: [SlideshowLogo["corner"], string][] = [["tl", "Горе вляво"], ["tr", "Горе вдясно"], ["bl", "Долу вляво"], ["br", "Долу вдясно"]];
 const LOGO_SIZES: [SlideshowLogo["size"], string, number][] = [["s", "Малко", 0.12], ["m", "Средно", 0.18], ["l", "Голямо", 0.26]];
 
+// Ready-made looks; names are Bulgarian keys, translated where shown.
+const BUILTIN_STYLES: [string, SlideshowStyle][] = [
+  ["Промо – динамично", { transition: "slideleft", transition_s: 0.5, motion: true, background: "blur", portrait: false, repeat_to_s: 60,
+    text_style: { font: "impact", size: "xl", color: "#ffcc00", box: "none" } }],
+  ["Спокойно и елегантно", { transition: "fade", transition_s: 1.5, motion: true, background: "blur", portrait: false, repeat_to_s: 60,
+    text_style: { font: "georgia", size: "m", color: "#ffffff", box: "dark" } }],
+  ["Фитнес – енергично", { transition: "zoomin", transition_s: 0.5, motion: true, background: "crop", portrait: false, repeat_to_s: 60,
+    text_style: { font: "impact", size: "l", color: "#ffffff", box: "none" } }],
+  ["Меню и цени", { transition: "fadeblack", transition_s: 1, motion: false, background: "black", portrait: false, repeat_to_s: 60,
+    text_style: { font: "arial", size: "l", color: "#ffffff", box: "dark" } }],
+  ["Само снимките, без ефекти", { transition: "none", transition_s: 0, motion: false, background: "blur", portrait: false, repeat_to_s: 60,
+    text_style: { font: "arial", size: "m", color: "#ffffff", box: "dark" } }],
+];
+
 export function SlideshowDialog({ nodeId, library, initial, initialName, replaceLabel, onClose, onCreated }: Props) {
   const images = library.filter((m) => m.kind === "image" && m.status === "ready");
   const audios = library.filter((m) => m.kind === "audio" && m.status === "ready");
@@ -53,6 +69,8 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
     text_style: { font: "arial", size: "m", color: "#ffffff", box: "dark" }, ...initial,
   });
   const [brand, setBrand] = useState<NodeBrand | null>(null);
+  const [styles, setStyles] = useState<SavedStyle[]>([]);
+  const [styleKey, setStyleKey] = useState("");
   const [sel, setSel] = useState(0);
   const [replace, setReplace] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -68,6 +86,7 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
       // A new video starts in the brand's font.
       if (b.brand.font && !initial?.text_style) setSh((cur) => ({ ...cur, text_style: { ...cur.text_style, font: b.brand.font! } }));
     }).catch(() => {});
+    api<SavedStyle[]>("GET", `/api/styles?node_id=${nodeId}`).then(setStyles).catch(() => {});
   }, [nodeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -81,6 +100,48 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
     const [it] = next.splice(from, 1);
     next.splice(to, 0, it);
     set({ items: next });
+  }
+
+  /** Takes over a style's look; the pictures and their texts stay. */
+  function applyStyle(key: string) {
+    setStyleKey(key);
+    const st = key.startsWith("b:") ? BUILTIN_STYLES[Number(key.slice(2))]?.[1] : styles.find((s) => `s:${s.id}` === key)?.style;
+    if (!st) return;
+    const font = key.startsWith("b:") && brand?.brand.font ? brand.brand.font : st.text_style.font;
+    const logoId = brand?.logo?.id;
+    setSh({
+      ...sh, transition: st.transition, transition_s: st.transition_s, motion: st.motion, background: st.background,
+      portrait: st.portrait, repeat_to_s: st.repeat_to_s, text_style: { ...st.text_style, font },
+      logo: st.logo_corner && logoId ? { media_id: logoId, corner: st.logo_corner, size: st.logo_size ?? "m" } : key.startsWith("s:") ? undefined : sh.logo,
+    });
+  }
+
+  async function saveStyle() {
+    const name = prompt(t("Име на стила (напр. „Есенна промоция“):"))?.trim();
+    if (!name) return;
+    setError("");
+    const style: SlideshowStyle = {
+      transition: sh.transition, transition_s: sh.transition === "none" ? 0 : sh.transition_s, motion: sh.motion, background: sh.background,
+      portrait: sh.portrait, text_style: sh.text_style, repeat_to_s: sh.repeat_to_s, logo_corner: sh.logo?.corner, logo_size: sh.logo?.size,
+    };
+    try {
+      const saved = await api<SavedStyle>("POST", "/api/styles", { node_id: nodeId, name, style });
+      setStyles([...styles, saved].sort((a, b) => a.name.localeCompare(b.name, locale())));
+      setStyleKey(`s:${saved.id}`);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function deleteStyle(s: SavedStyle) {
+    if (!confirm(t("Да изтрия ли стила „{name}“?", { name: s.name }))) return;
+    try {
+      await api("DELETE", `/api/styles/${s.id}`);
+      setStyles(styles.filter((x) => x.id !== s.id));
+      setStyleKey("");
+    } catch (e) {
+      setError(errorText(e));
+    }
   }
 
   async function submit() {
@@ -168,6 +229,28 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
           </div>
 
           <div className="ss-options">
+            <div className="style-bar">
+              <label>{t("Стил")}
+                <select value={styleKey} onChange={(e) => applyStyle(e.target.value)}>
+                  <option value="">{t("— изберете готов стил —")}</option>
+                  <optgroup label={t("Готови")}>
+                    {BUILTIN_STYLES.map(([n], i) => <option key={n} value={`b:${i}`}>{t(n)}</option>)}
+                  </optgroup>
+                  {styles.length > 0 && (
+                    <optgroup label={t("Запазени")}>
+                      {styles.map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name} · {s.owner_name}</option>)}
+                    </optgroup>
+                  )}
+                </select>
+              </label>
+              <button className="ghost" type="button" onClick={saveStyle} title={t("Запазва прехода, движението, текста и логото, без снимките")}>
+                {t("Запази като стил")}
+              </button>
+              {(() => {
+                const s = styles.find((x) => `s:${x.id}` === styleKey);
+                return s?.can_delete && <button className="ghost danger" type="button" onClick={() => deleteStyle(s)}>{t("Изтрий стила")}</button>;
+              })()}
+            </div>
             <div className={"ss-preview" + (sh.portrait ? " portrait" : "")}>
               {first && <>
                 {sh.background === "blur" && <img className="bg" src={`/api/media/${first.id}/file`} alt="" />}

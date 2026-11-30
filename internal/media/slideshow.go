@@ -38,6 +38,39 @@ type Logo struct {
 	Size    string `json:"size"`   // s | m | l
 }
 
+// SlideshowStyle is the look of a slideshow without its pictures, saved to
+// start new videos from.
+type SlideshowStyle struct {
+	Transition  string    `json:"transition"`
+	TransitionS float64   `json:"transition_s"`
+	Motion      bool      `json:"motion"`
+	Background  string    `json:"background"`
+	Portrait    bool      `json:"portrait"`
+	Text        TextStyle `json:"text_style"`
+	RepeatToS   int       `json:"repeat_to_s,omitempty"`
+	LogoCorner  string    `json:"logo_corner,omitempty"` // "": no logo
+	LogoSize    string    `json:"logo_size,omitempty"`
+}
+
+// Normalize checks the style the way a slideshow made with it is checked,
+// and fills the same defaults.
+func (st *SlideshowStyle) Normalize() error {
+	sh := Slideshow{Items: []Slide{{MediaID: 1, DurationS: maxSlideS}, {MediaID: 2, DurationS: maxSlideS}},
+		Transition: st.Transition, TransitionS: st.TransitionS, Motion: st.Motion, Background: st.Background,
+		Portrait: st.Portrait, Text: st.Text, RepeatToS: st.RepeatToS}
+	if st.LogoCorner != "" {
+		sh.Logo = &Logo{MediaID: 1, Corner: st.LogoCorner, Size: st.LogoSize}
+	}
+	if err := sh.Normalize(); err != nil {
+		return err
+	}
+	st.Transition, st.TransitionS, st.Background, st.Text = sh.Transition, sh.TransitionS, sh.Background, sh.Text
+	if sh.Logo != nil {
+		st.LogoSize = sh.Logo.Size
+	}
+	return nil
+}
+
 // Logo widths as a fraction of the screen's short side.
 var logoSizes = map[string]float64{"s": 0.12, "m": 0.18, "l": 0.26}
 

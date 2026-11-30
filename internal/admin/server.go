@@ -136,6 +136,9 @@ func New(st *store.Store, log *slog.Logger, cfg Config) *Server {
 	s.mux.Handle("DELETE /api/media/{id}", s.authed(s.deleteMedia))
 	s.mux.Handle("POST /api/media/{id}/convert", s.authed(s.convertMedia))
 	s.mux.Handle("POST /api/media/render", s.authed(s.renderSlideshow))
+	s.mux.Handle("GET /api/styles", s.authed(s.listStyles))
+	s.mux.Handle("POST /api/styles", s.authed(s.createStyle))
+	s.mux.Handle("DELETE /api/styles/{id}", s.authed(s.deleteStyle))
 
 	s.mux.Handle("GET /api/campaigns", s.authed(s.listCampaigns))
 	s.mux.Handle("POST /api/campaigns", s.authed(s.createCampaign))
