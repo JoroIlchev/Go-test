@@ -241,6 +241,21 @@ export interface NodePrep {
   can_edit: boolean;
 }
 
+export interface Brand {
+  logo_id?: number;
+  colors: string[]; // #rrggbb
+  font?: TextStyle["font"];
+}
+
+export interface NodeBrand {
+  brand: Brand;
+  logo: Media | null;
+  own: boolean;
+  from_node_id: number; // 0 = none set above
+  from_name?: string;
+  can_edit: boolean;
+}
+
 export interface HubSettings extends Prep {
   public_url: string;
   hub_url: string;
@@ -437,6 +452,13 @@ export interface Slideshow {
   portrait: boolean;
   text_style: TextStyle;
   repeat_to_s?: number;
+  logo?: SlideshowLogo;
+}
+
+export interface SlideshowLogo {
+  media_id: number;
+  corner: "tl" | "tr" | "bl" | "br";
+  size: "s" | "m" | "l";
 }
 
 export interface Slide {

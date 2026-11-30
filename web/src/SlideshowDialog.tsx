@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, errorText, type Media, type Slide, type Slideshow, type TextStyle } from "./api";
+import { api, errorText, type Media, type NodeBrand, type Slide, type Slideshow, type SlideshowLogo, type TextStyle } from "./api";
 import { formatDuration } from "./model";
 import { locale, t } from "./i18n";
 
@@ -29,7 +29,7 @@ const TRANSITIONS: [string, string][] = [
 ];
 const DEFAULT_S = 5;
 
-const FONTS: [TextStyle["font"], string, string][] = [
+export const FONTS: [TextStyle["font"], string, string][] = [
   ["arial", "Arial", "Arial, sans-serif"],
   ["segoe", "Segoe UI", "'Segoe UI', sans-serif"],
   ["impact", "Impact (реклами)", "Impact, sans-serif"],
@@ -40,6 +40,8 @@ const FONTS: [TextStyle["font"], string, string][] = [
 const SIZES: [TextStyle["size"], string, number][] = [["s", "Малък", 0.045], ["m", "Среден", 0.065], ["l", "Голям", 0.09], ["xl", "Огромен", 0.12]];
 const COLORS = ["#ffffff", "#ffcc00", "#ff3b30", "#34c759", "#000000"];
 const POSITIONS: [NonNullable<Slide["text_pos"]>, string][] = [["top", "Горе"], ["center", "В средата"], ["bottom", "Долу"]];
+const CORNERS: [SlideshowLogo["corner"], string][] = [["tl", "Горе вляво"], ["tr", "Горе вдясно"], ["bl", "Долу вляво"], ["br", "Долу вдясно"]];
+const LOGO_SIZES: [SlideshowLogo["size"], string, number][] = [["s", "Малко", 0.12], ["m", "Средно", 0.18], ["l", "Голямо", 0.26]];
 
 export function SlideshowDialog({ nodeId, library, initial, initialName, replaceLabel, onClose, onCreated }: Props) {
   const images = library.filter((m) => m.kind === "image" && m.status === "ready");
@@ -50,6 +52,7 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
     items: [], transition: "fade", transition_s: 1, motion: true, background: "blur", portrait: false, repeat_to_s: 60,
     text_style: { font: "arial", size: "m", color: "#ffffff", box: "dark" }, ...initial,
   });
+  const [brand, setBrand] = useState<NodeBrand | null>(null);
   const [sel, setSel] = useState(0);
   const [replace, setReplace] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -58,6 +61,14 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
   const setStyle = (p: Partial<TextStyle>) => set({ text_style: { ...sh.text_style, ...p } });
   const items = sh.items;
   const setItem = (i: number, p: Partial<Slide>) => set({ items: items.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+
+  useEffect(() => {
+    api<NodeBrand>("GET", `/api/nodes/${nodeId}/brand`).then((b) => {
+      setBrand(b);
+      // A new video starts in the brand's font.
+      if (b.brand.font && !initial?.text_style) setSh((cur) => ({ ...cur, text_style: { ...cur.text_style, font: b.brand.font! } }));
+    }).catch(() => {});
+  }, [nodeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -93,6 +104,11 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
   const first = shown ? byId.get(shown.media_id) : undefined;
   const st = sh.text_style;
   const hasText = items.some((it) => it.text?.trim());
+  const brandColors = brand?.brand.colors ?? [];
+  const colors = [...brandColors, ...COLORS.filter((c) => !brandColors.includes(c))];
+  const brandLogo = brand?.logo ?? null;
+  const logo = sh.logo;
+  const setLogo = (p: Partial<SlideshowLogo>) => logo && set({ logo: { ...logo, ...p } });
 
   return (
     <div className="modal-back" onClick={onClose}>
@@ -164,6 +180,10 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
                   fontSize: `calc(${SIZES.find((x) => x[0] === st.size)?.[2] ?? 0.065} * 100cqmin)`,
                 }}>{shown.text.trim()}</div>
               )}
+              {logo && (
+                <img className={`ss-logo corner-${logo.corner}`} src={`/api/media/${logo.media_id}/file`} alt=""
+                  style={{ width: `calc(${LOGO_SIZES.find((x) => x[0] === logo.size)?.[2] ?? 0.18} * 100cqmin)` }} />
+              )}
             </div>
             {items.length > 1 && <span className="muted small">{t("Показана е снимка {n}. Натиснете друга в списъка, за да я видите.", { n: cur + 1 })}</span>}
 
@@ -184,7 +204,7 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
                 </div>
                 <div className="swatches">
                   <span className="small">{t("Цвят")}</span>
-                  {COLORS.map((c) => (
+                  {colors.map((c) => (
                     <button key={c} type="button" className={"swatch" + (st.color.toLowerCase() === c ? " on" : "")}
                       style={{ background: c }} onClick={() => setStyle({ color: c })} aria-label={c} />
                   ))}
@@ -193,6 +213,31 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
                 <label className="radio"><input type="radio" checked={st.box === "dark"} onChange={() => setStyle({ box: "dark" })} /> {t("Върху тъмна лента")}</label>
                 <label className="radio"><input type="radio" checked={st.box === "light"} onChange={() => setStyle({ box: "light" })} /> {t("Върху светла лента")}</label>
                 <label className="radio"><input type="radio" checked={st.box === "none"} onChange={() => setStyle({ box: "none" })} /> {t("Без лента, с контур")}</label>
+              </fieldset>
+            )}
+
+            {(brandLogo || logo) && (
+              <fieldset>
+                <legend>{t("Лого")}</legend>
+                <label className="check">
+                  <input type="checkbox" checked={!!logo}
+                    onChange={(e) => set({ logo: e.target.checked && brandLogo ? { media_id: brandLogo.id, corner: "tr", size: "m" } : undefined })} />
+                  {t("Логото на клиента в ъгъла")}
+                </label>
+                {logo && (
+                  <div className="grid2">
+                    <label>{t("Ъгъл")}
+                      <select value={logo.corner} onChange={(e) => setLogo({ corner: e.target.value as SlideshowLogo["corner"] })}>
+                        {CORNERS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
+                      </select>
+                    </label>
+                    <label>{t("Размер")}
+                      <select value={logo.size} onChange={(e) => setLogo({ size: e.target.value as SlideshowLogo["size"] })}>
+                        {LOGO_SIZES.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                )}
               </fieldset>
             )}
 

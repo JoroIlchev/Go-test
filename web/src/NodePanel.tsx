@@ -6,6 +6,7 @@ import { UsersSection } from "./UsersSection";
 import { MediaLibrary } from "./MediaLibrary";
 import { CampaignList } from "./CampaignList";
 import { PollCard } from "./PollCard";
+import { BrandCard } from "./BrandCard";
 import { t } from "./i18n";
 
 interface Props {
@@ -111,6 +112,7 @@ export function NodePanel({ me, idx, node, serverTime, onChange, onSelect }: Pro
       </div>
 
       <PollCard node={node} />
+      <BrandCard node={node} />
 
       {admin && <UsersSection me={me} idx={idx} node={node} />}
       </>}

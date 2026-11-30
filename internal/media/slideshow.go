@@ -27,7 +27,19 @@ type Slideshow struct {
 	// least this long: a player restarting a short clip over and over shows a
 	// black flash each time and, on some players, slowly runs out of memory.
 	RepeatToS int `json:"repeat_to_s,omitempty"`
+	// Logo is burned into a corner of the whole video (the client's brand).
+	Logo *Logo `json:"logo,omitempty"`
 }
+
+// Logo puts an image over a corner of every frame.
+type Logo struct {
+	MediaID int64  `json:"media_id"`
+	Corner  string `json:"corner"` // tl | tr | bl | br
+	Size    string `json:"size"`   // s | m | l
+}
+
+// Logo widths as a fraction of the screen's short side.
+var logoSizes = map[string]float64{"s": 0.12, "m": 0.18, "l": 0.26}
 
 type Slide struct {
 	MediaID   int64  `json:"media_id"`
@@ -167,6 +179,22 @@ func (sh *Slideshow) Normalize() error {
 	if st.Box != "none" && st.Box != "dark" && st.Box != "light" {
 		return fmt.Errorf("invalid text background %q", st.Box)
 	}
+	if lg := sh.Logo; lg != nil && lg.MediaID == 0 {
+		sh.Logo = nil
+	} else if lg != nil {
+		if lg.Corner == "" {
+			lg.Corner = "tr"
+		}
+		if lg.Size == "" {
+			lg.Size = "m"
+		}
+		if lg.Corner != "tl" && lg.Corner != "tr" && lg.Corner != "bl" && lg.Corner != "br" {
+			return fmt.Errorf("invalid logo corner %q", lg.Corner)
+		}
+		if _, ok := logoSizes[lg.Size]; !ok {
+			return fmt.Errorf("invalid logo size %q", lg.Size)
+		}
+	}
 	total := 0
 	for i := range sh.Items {
 		it := &sh.Items[i]
@@ -226,8 +254,9 @@ type Job struct {
 	Files map[string]string
 }
 
-// Job builds the render. images are the slide files in order; audio may be empty.
-func (sh Slideshow) Job(images []string, audio, out string) Job {
+// Job builds the render. images are the slide files in order; audio and
+// logo may be empty.
+func (sh Slideshow) Job(images []string, audio, logo, out string) Job {
 	w, h := sh.Size()
 	n := len(sh.Items)
 	t := sh.TransitionS
@@ -288,6 +317,24 @@ func (sh Slideshow) Job(images []string, audio, out string) Job {
 			last = next
 		}
 	}
+	inputs := n
+	if logo != "" && sh.Logo != nil {
+		// The logo stays put over the transitions and fades with the picture.
+		args = append(args, "-i", logo)
+		side := min(w, h)
+		margin := strconv.Itoa(side * 4 / 100)
+		x, y := margin, margin
+		if sh.Logo.Corner == "tr" || sh.Logo.Corner == "br" {
+			x = "W-w-" + margin
+		}
+		if sh.Logo.Corner == "bl" || sh.Logo.Corner == "br" {
+			y = "H-h-" + margin
+		}
+		fmt.Fprintf(&g, "[%d:v]trim=end_frame=1,scale=%d:-2,format=rgba[logo];\n%s[logo]overlay=%s:%s:eof_action=repeat[lg];\n",
+			inputs, int(float64(side)*logoSizes[sh.Logo.Size])&^1, last, x, y)
+		last = "[lg]"
+		inputs++
+	}
 	// Fade in from and out to black so the loop on the screen restarts cleanly.
 	fmt.Fprintf(&g, "%sfade=t=in:st=0:d=%s,fade=t=out:st=%s:d=%s[v]",
 		last, num(edgeFadeS), num(total-edgeFadeS), num(edgeFadeS))
@@ -295,7 +342,7 @@ func (sh Slideshow) Job(images []string, audio, out string) Job {
 	if audio != "" {
 		args = append(args, "-stream_loop", "-1", "-i", audio)
 		fmt.Fprintf(&g, ";\n[%d:a]atrim=0:%s,asetpts=N/SR/TB,afade=t=out:st=%s:d=%s,aresample=48000[a]",
-			n, num(total), num(max(0, total-audioFadeOutS)), num(min(audioFadeOutS, total)))
+			inputs, num(total), num(max(0, total-audioFadeOutS)), num(min(audioFadeOutS, total)))
 	}
 	files["graph.txt"] = g.String()
 

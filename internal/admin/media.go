@@ -381,17 +381,8 @@ func (s *Server) renderSlideshow(w http.ResponseWriter, r *http.Request) {
 	}
 	nodeOf := s.nodeLookup(r)
 	check := func(id int64, kind string) string {
-		m, err := s.store.Media(r.Context(), id)
-		if err != nil || m.Kind != kind {
-			return "unknown media"
-		}
-		if mo := nodeOf(m.NodeID); mo == nil || !node.IsUnder(mo) {
-			return "media from another branch"
-		}
-		if m.Status != "ready" {
-			return "media not ready"
-		}
-		return ""
+		_, msg := s.usableMedia(r.Context(), node, id, kind, nodeOf)
+		return msg
 	}
 	for _, it := range sh.Items {
 		if msg := check(it.MediaID, "image"); msg != "" {
@@ -401,6 +392,12 @@ func (s *Server) renderSlideshow(w http.ResponseWriter, r *http.Request) {
 	}
 	if sh.AudioID != 0 {
 		if msg := check(sh.AudioID, "audio"); msg != "" {
+			writeErr(w, http.StatusBadRequest, msg)
+			return
+		}
+	}
+	if sh.Logo != nil {
+		if msg := check(sh.Logo.MediaID, "image"); msg != "" {
 			writeErr(w, http.StatusBadRequest, msg)
 			return
 		}

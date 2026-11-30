@@ -30,6 +30,24 @@ func (s *Store) SetNodePrep(ctx context.Context, nodeID int64, prep string, by i
 	return err
 }
 
+// NodeBrands returns the brands (raw JSON) set on the given nodes.
+func (s *Store) NodeBrands(ctx context.Context, ids []int64) (map[int64]string, error) {
+	return s.nodeValues(ctx, `SELECT node_id, brand FROM node_brand`, ids)
+}
+
+// SetNodeBrand sets the node's brand, or removes it (inherit) when brand is "".
+func (s *Store) SetNodeBrand(ctx context.Context, nodeID int64, brand string, by int64) error {
+	if brand == "" {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM node_brand WHERE node_id = ?`, nodeID)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO node_brand (node_id, brand, updated_by, updated_at) VALUES (?, ?, ?, ?)
+		 ON CONFLICT(node_id) DO UPDATE SET brand = excluded.brand, updated_by = excluded.updated_by,
+		 updated_at = excluded.updated_at`, nodeID, brand, by, now())
+	return err
+}
+
 // nodeValues runs a "SELECT node_id, value FROM table" query for the given nodes.
 func (s *Store) nodeValues(ctx context.Context, query string, ids []int64) (map[int64]string, error) {
 	out := map[int64]string{}

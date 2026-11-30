@@ -135,4 +135,13 @@ export const media: Record<string, string> = {
   "Направи видео": "Make the video",
   "Видеото се прави на сървъра (обикновено под минута) и се появява в библиотеката като ново видео. Снимките остават непроменени.":
     "The video is made on the server (usually in under a minute) and appears in the library as a new video. The images stay unchanged.",
+  "Горе вляво": "Top left",
+  "Горе вдясно": "Top right",
+  "Долу вляво": "Bottom left",
+  "Долу вдясно": "Bottom right",
+  "Малко": "Small",
+  "Средно": "Medium",
+  "Голямо": "Large",
+  "Логото на клиента в ъгъла": "The client's logo in the corner",
+  "Ъгъл": "Corner",
 };

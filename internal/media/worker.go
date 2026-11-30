@@ -328,6 +328,12 @@ func (w *Worker) render(ctx context.Context, m *store.Media) error {
 			return err
 		}
 	}
+	logo := ""
+	if sh.Logo != nil {
+		if logo, err = file(sh.Logo.MediaID, "image"); err != nil {
+			return err
+		}
+	}
 
 	dir, err := w.storage.TempDir("render-*")
 	if err != nil {
@@ -335,7 +341,7 @@ func (w *Worker) render(ctx context.Context, m *store.Media) error {
 	}
 	defer os.RemoveAll(dir)
 	out := filepath.Join(dir, "out.mp4")
-	job := sh.Job(images, audio, out)
+	job := sh.Job(images, audio, logo, out)
 	for name, content := range job.Files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
 			return err

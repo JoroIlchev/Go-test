@@ -174,4 +174,13 @@ export const admin: Record<string, string> = {
   "Последното копие ({when}) не успя: {error}": "The last backup ({when}) failed: {error}",
   "Последно копие:": "Last backup:",
   "нови файлове: {n}": "new files: {n}",
+  "Бранд": "Brand",
+  "Няма зададен бранд.": "No brand set.",
+  "Лого": "Logo",
+  "Важи за „{name}“ и всичко под него. При „Видео от снимки“ цветовете излизат първи, шрифтът е избран, а логото може да се сложи в ъгъла на видеото.": "Applies to “{name}” and everything below it. In “Video from images” its colours come first, its font is preselected and the logo can go into a corner of the video.",
+  "Без лого": "No logo",
+  "Качете логото в „Медия“ — най-добре PNG с прозрачен фон.": "Upload the logo in “Media” — ideally a PNG with a transparent background.",
+  "Фирмени цветове": "Brand colours",
+  "Фирмен шрифт": "Brand font",
+  "Без": "None",
 };

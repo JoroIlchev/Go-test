@@ -298,6 +298,17 @@ details.prep[open] summary { margin-bottom: 4px; }
 .swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border); padding: 0; }
 .swatch.on { outline: 2px solid var(--accent); outline-offset: 2px; }
 .swatches input[type=color] { width: 32px; height: 26px; padding: 0; border: none; background: none; }
+.ss-preview img.ss-logo { inset: auto; height: auto; object-fit: contain; }
+.ss-logo.corner-tl { top: 4cqmin; left: 4cqmin; }
+.ss-logo.corner-tr { top: 4cqmin; right: 4cqmin; }
+.ss-logo.corner-bl { bottom: 4cqmin; left: 4cqmin; }
+.ss-logo.corner-br { bottom: 4cqmin; right: 4cqmin; }
+.pick.on { border-color: var(--accent); outline: 2px solid var(--accent); }
+.brand-view { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.brand-logo { height: 48px; max-width: 160px; object-fit: contain; background: #0d0f14; border-radius: 6px; padding: 4px; }
+.swatch.static { display: inline-block; }
+.brand-color { display: inline-flex; align-items: center; }
+.brand-form .picker-grid { max-height: 220px; }
 
 /* Phase 4: operations */
 a.button { display: inline-block; border-radius: 8px; border: 1px solid var(--border); padding: 7px 14px; color: inherit; text-decoration: none; }

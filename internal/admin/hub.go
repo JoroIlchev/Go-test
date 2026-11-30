@@ -85,6 +85,7 @@ var actionLabels = map[string]string{
 	"node.delete":        "Изтрито звено",
 	"node.poll":          "Сменен график на проверките",
 	"node.prep":          "Сменена обработка при качване",
+	"node.brand":         "Сменен бранд",
 	"device.pair":        "Свързано устройство",
 	"device.create":      "Добавено устройство",
 	"device.update":      "Променено устройство",

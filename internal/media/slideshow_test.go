@@ -28,6 +28,7 @@ func TestSlideshowNormalize(t *testing.T) {
 		"zero duration":        {Items: []Slide{{MediaID: 1, DurationS: 0}}},
 		"too long":             {Items: []Slide{{MediaID: 1, DurationS: 120}, {MediaID: 2, DurationS: 120}, {MediaID: 3, DurationS: 120}, {MediaID: 4, DurationS: 120}, {MediaID: 5, DurationS: 120}, {MediaID: 6, DurationS: 120}, {MediaID: 7, DurationS: 120}, {MediaID: 8, DurationS: 120}, {MediaID: 9, DurationS: 120}, {MediaID: 10, DurationS: 120}, {MediaID: 11, DurationS: 120}, {MediaID: 12, DurationS: 120}, {MediaID: 13, DurationS: 120}, {MediaID: 14, DurationS: 120}, {MediaID: 15, DurationS: 120}, {MediaID: 16, DurationS: 120}}},
 		"background":           {Items: []Slide{{MediaID: 1, DurationS: 5}}, Background: "rainbow"},
+		"logo corner":          {Items: []Slide{{MediaID: 1, DurationS: 5}}, Logo: &Logo{MediaID: 3, Corner: "middle"}},
 	} {
 		if err := bad.Normalize(); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -61,6 +62,9 @@ func TestSlideshowRender(t *testing.T) {
 			{MediaID: 2, DurationS: 2, Text: "Горе\nдва реда", TextPos: "top"},
 			{MediaID: 3, DurationS: 2, Text: strings.Repeat("дълъг текст ", 20)}},
 			Transition: "fade", TransitionS: 0.5, Motion: true, Text: TextStyle{Font: "impact", Size: "l", Color: "#ffcc00", Box: "none"}},
+		"logo+music+fade": {Items: []Slide{{MediaID: 1, DurationS: 2}, {MediaID: 2, DurationS: 2}}, Transition: "fade", TransitionS: 0.5,
+			AudioID: 9, Logo: &Logo{MediaID: 7, Corner: "br", Size: "l"}},
+		"logo+portrait": {Items: []Slide{{MediaID: 1, DurationS: 2}}, Portrait: true, Logo: &Logo{MediaID: 7}},
 		"caption+light box+portrait": {Items: []Slide{{MediaID: 1, DurationS: 2, Text: "Кафе 2,50 лв.", TextPos: "center"}},
 			Portrait: true, Text: TextStyle{Box: "light", Color: "#202020"}},
 	}
@@ -78,7 +82,11 @@ func TestSlideshowRender(t *testing.T) {
 				t.Fatal(err)
 			}
 			out := filepath.Join(job, "out.mp4")
-			j := sh.Job(imgs[:len(sh.Items)], a, out)
+			logo := ""
+			if sh.Logo != nil {
+				logo = imgs[2]
+			}
+			j := sh.Job(imgs[:len(sh.Items)], a, logo, out)
 			for f, content := range j.Files {
 				if err := os.WriteFile(filepath.Join(job, f), []byte(content), 0o644); err != nil {
 					t.Fatal(err)
