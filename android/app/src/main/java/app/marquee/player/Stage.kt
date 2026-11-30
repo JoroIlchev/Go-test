@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.media3.common.MediaItem
@@ -47,6 +48,10 @@ class Stage(
     // Black behind letterboxed pictures, so a stopped video never shows through.
     private val pictures = List(2) { ImageView(context).apply { alpha = 0f; setBackgroundColor(Color.BLACK) } }
     private var front = 0
+    // The playlist's part of the screen: all of it, or the rest beside a side zone.
+    private val area = FrameLayout(context)
+    private val side = ZoneView(context, decoder, ::decode, fileOf)
+    private var zone: Zone? = null
 
     private var manifest: Manifest? = null
     private var segment: Segment? = null
@@ -60,8 +65,10 @@ class Stage(
     private val screenH = context.resources.displayMetrics.heightPixels
 
     init {
-        view.addView(videoView, FrameLayout.LayoutParams(-1, -1))
-        pictures.forEach { view.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        area.addView(videoView, FrameLayout.LayoutParams(-1, -1))
+        pictures.forEach { area.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        view.addView(area, FrameLayout.LayoutParams(-1, -1))
+        view.addView(side.view, FrameLayout.LayoutParams(0, 0))
         video.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 // The video is on screen: let the picture above it go.
@@ -89,6 +96,7 @@ class Stage(
     /** A file arrived: start playing if we were waiting for one. The music
      *  comes after the pictures and videos, so it usually arrives here too. */
     fun fileReady() {
+        side.fileReady()
         startMusic(segment)
         if (!playing) {
             next()
@@ -109,6 +117,7 @@ class Stage(
 
     fun release() {
         main.removeCallbacksAndMessages(null)
+        side.release()
         decoder.shutdownNow()
         video.release()
         music.release()
@@ -171,7 +180,35 @@ class Stage(
         }
         current = it
         setPlaying(true)
+        showZone(manifest?.zones?.getOrNull(it.zone - 1))
         if (isPicture(it)) playPicture(it) else playVideo(it, loop = ready.size == 1)
+    }
+
+    /** Splits the screen for [z], or gives the playlist all of it when null.
+     *  The same zone stays as it is, so its pictures go on across items. */
+    private fun showZone(z: Zone?) {
+        if (z == zone) return
+        zone = z
+        side.show(z)
+        if (z == null) {
+            area.layoutParams = FrameLayout.LayoutParams(-1, -1)
+            side.view.layoutParams = FrameLayout.LayoutParams(0, 0)
+            return
+        }
+        val w = view.width.takeIf { it > 0 } ?: screenW
+        val h = view.height.takeIf { it > 0 } ?: screenH
+        val across = z.side == "left" || z.side == "right"
+        val size = ((if (across) w else h) * z.percent.coerceIn(0, 100) + 50) / 100 // rounded, as the admin shows it
+        val (zoneGravity, areaGravity) = when (z.side) {
+            "left" -> Gravity.START to Gravity.END
+            "top" -> Gravity.TOP to Gravity.BOTTOM
+            "bottom" -> Gravity.BOTTOM to Gravity.TOP
+            else -> Gravity.END to Gravity.START
+        }
+        side.view.layoutParams = if (across) FrameLayout.LayoutParams(size, -1, zoneGravity)
+        else FrameLayout.LayoutParams(-1, size, zoneGravity)
+        area.layoutParams = if (across) FrameLayout.LayoutParams(w - size, -1, areaGravity)
+        else FrameLayout.LayoutParams(-1, h - size, areaGravity)
     }
 
     private fun isPicture(it: Item) = manifest?.files?.firstOrNull { f -> f.name == it.file }?.kind != "video"
@@ -191,11 +228,7 @@ class Stage(
                 val back = pictures[front]
                 front = 1 - front
                 val pic = pictures[front]
-                pic.scaleType = when (it.fit) {
-                    "slice" -> ImageView.ScaleType.CENTER_CROP
-                    "fill" -> ImageView.ScaleType.FIT_XY
-                    else -> ImageView.ScaleType.FIT_CENTER
-                }
+                pic.scaleType = ZoneView.scaleTypeOf(it.fit)
                 pic.setImageBitmap(bmp)
                 pic.alpha = 0f
                 pic.bringToFront()
@@ -231,6 +264,7 @@ class Stage(
 
     private fun stopAll() {
         current = null
+        showZone(null)
         video.stop()
         pictures.forEach { it.animate().cancel(); it.alpha = 0f; it.setImageDrawable(null) }
         setPlaying(false)

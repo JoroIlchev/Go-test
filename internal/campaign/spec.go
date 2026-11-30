@@ -26,7 +26,25 @@ type Spec struct {
 	// PerDay > 0 makes it a spot (the operator's own ad): the playlist
 	// plays once, that many times a day, within whatever else is on.
 	PerDay int `json:"per_day,omitempty"`
+	// Zone splits the screen: the playlist plays in the rest of it while
+	// the zone loops its own pictures beside it.
+	Zone *Zone `json:"zone,omitempty"`
 }
+
+// Zone is a strip along one side of the screen. It holds pictures only:
+// cheap players decode one video at a time.
+type Zone struct {
+	Side    string `json:"side"`    // left | right | top | bottom
+	Percent int    `json:"percent"` // of the screen's width (left, right) or height (top, bottom)
+	Fit     string `json:"fit"`     // meet | fill | slice
+	Items   []Item `json:"items"`
+}
+
+const (
+	MinZonePercent = 15
+	MaxZonePercent = 50
+	maxZoneItems   = 100
+)
 
 type Item struct {
 	MediaID   int64   `json:"media_id"`
@@ -74,6 +92,11 @@ func (s Spec) MediaIDs() []int64 {
 		add(it.MediaID)
 	}
 	add(s.AudioID)
+	if s.Zone != nil {
+		for _, it := range s.Zone.Items {
+			add(it.MediaID)
+		}
+	}
 	return out
 }
 
@@ -128,6 +151,29 @@ func (s Spec) ValidateDraft(loc *time.Location) error {
 	if regular > 0 && share >= 0.999 {
 		return fmt.Errorf("too many frequent items")
 	}
+	if z := s.Zone; z != nil {
+		switch z.Side {
+		case "left", "right", "top", "bottom":
+		default:
+			return fmt.Errorf("invalid zone side %q", z.Side)
+		}
+		if z.Percent < MinZonePercent || z.Percent > MaxZonePercent {
+			return fmt.Errorf("the side zone must take %d to %d%% of the screen", MinZonePercent, MaxZonePercent)
+		}
+		switch z.Fit {
+		case "", "meet", "fill", "slice":
+		default:
+			return fmt.Errorf("invalid zone fit %q", z.Fit)
+		}
+		if len(z.Items) > maxZoneItems {
+			return fmt.Errorf("at most %d pictures in the side zone", maxZoneItems)
+		}
+		for _, it := range z.Items {
+			if it.DurationS < 1 || it.DurationS > 3600 {
+				return fmt.Errorf("duration must be between 1 and 3600 seconds")
+			}
+		}
+	}
 	_, err := s.Rule(loc)
 	return err
 }
@@ -142,6 +188,9 @@ func (s Spec) ValidatePublish(loc *time.Location) error {
 	}
 	if len(s.Targets) == 0 {
 		return fmt.Errorf("choose where the campaign plays")
+	}
+	if s.Zone != nil && len(s.Zone.Items) == 0 {
+		return fmt.Errorf("the side zone is empty")
 	}
 	return nil
 }

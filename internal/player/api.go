@@ -44,6 +44,7 @@ type manifest struct {
 	Timezone    string         `json:"timezone"`
 	Lang        string         `json:"lang"` // hub language for the player's own screens
 	Segments    []manifestSeg  `json:"segments"`
+	Zones       []manifestZone `json:"zones,omitempty"` // side zones the items refer to
 	Files       []manifestFile `json:"files"`
 	App         *manifestApp   `json:"app,omitempty"` // the player version on the hub
 }
@@ -66,8 +67,18 @@ type manifestSeg struct {
 
 type manifestItem struct {
 	File       string `json:"file"`
-	DurationMS int64  `json:"duration_ms"` // 0: a video plays to its end
-	Fit        string `json:"fit"`         // meet | fill | slice
+	DurationMS int64  `json:"duration_ms"`    // 0: a video plays to its end
+	Fit        string `json:"fit"`            // meet | fill | slice
+	Zone       int    `json:"zone,omitempty"` // 1-based index into zones; 0: full screen
+}
+
+// manifestZone splits the screen while an item that refers to it plays: the
+// item gets the rest, the zone loops its pictures (players that do not know
+// zones play the item full screen).
+type manifestZone struct {
+	Side    string         `json:"side"`    // left | right | top | bottom
+	Percent int            `json:"percent"` // of the width (left, right) or height (top, bottom)
+	Items   []manifestItem `json:"items"`
 }
 
 type manifestFile struct {
@@ -183,6 +194,25 @@ func (h *Handler) manifest(ctx context.Context, r *http.Request, d *store.Device
 		}
 		return name
 	}
+	// Every segment plans its own copy of a campaign's zone: the same zone
+	// goes into the manifest once.
+	zones := map[string]int{}
+	zoneOf := func(z *campaign.PlanZone) int {
+		if z == nil {
+			return 0
+		}
+		mz := manifestZone{Side: z.Side, Percent: z.Percent, Items: []manifestItem{}}
+		for _, it := range z.Items {
+			mz.Items = append(mz.Items, manifestItem{File: addFile(it.Media), DurationMS: int64(it.DurationS * 1000), Fit: it.Fit})
+		}
+		key, _ := json.Marshal(mz)
+		if n, ok := zones[string(key)]; ok {
+			return n
+		}
+		m.Zones = append(m.Zones, mz)
+		zones[string(key)] = len(m.Zones)
+		return len(m.Zones)
+	}
 	for _, s := range segments {
 		ms := manifestSeg{Start: s.Start.Format(time.RFC3339), Items: []manifestItem{}}
 		if !s.End.IsZero() {
@@ -190,7 +220,7 @@ func (h *Handler) manifest(ctx context.Context, r *http.Request, d *store.Device
 		}
 		for _, it := range s.Items {
 			ms.Items = append(ms.Items, manifestItem{File: addFile(it.Media),
-				DurationMS: int64(it.DurationS * 1000), Fit: it.Fit})
+				DurationMS: int64(it.DurationS * 1000), Fit: it.Fit, Zone: zoneOf(it.Zone)})
 		}
 		if s.Audio != nil {
 			ms.Audio = addFile(s.Audio)

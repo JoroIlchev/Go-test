@@ -7,6 +7,7 @@ import { formatDuration, type TreeIndex } from "./model";
 import type { Selection } from "./App";
 import { StateBadge } from "./CampaignList";
 import { SlideshowDialog } from "./SlideshowDialog";
+import { SideZone, ZoneLoop, zoneRects } from "./SideZone";
 import { lang, locale, t } from "./i18n";
 
 interface Props {
@@ -236,6 +237,9 @@ export function CampaignEditor({ idx, id, onSelect }: Props) {
           </div>
         )}
       </div>
+
+      <SideZone spec={spec} images={usable.filter((m) => m.kind === "image")} byId={byId} editable={editable}
+        onChange={(zone) => set({ zone })} />
 
       <Schedule spec={spec} owner={owner} idx={idx} editable={editable} onChange={set} />
 
@@ -559,6 +563,8 @@ function PreviewPlayer({ spec, seq, byId, onClose }: { spec: CampaignSpec; seq: 
   }, [onClose]);
 
   const fit = spec.fit === "fill" ? "fill" : spec.fit === "slice" ? "cover" : "contain";
+  const zone = spec.zone?.items.length ? spec.zone : undefined;
+  const rects = zone ? zoneRects(zone) : undefined;
   return (
     <div className="modal-back" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -570,10 +576,13 @@ function PreviewPlayer({ spec, seq, byId, onClose }: { spec: CampaignSpec; seq: 
           <button className="ghost" onClick={onClose}>{t("Затвори")}</button>
         </div>
         <div className="screen16x9">
-          {m?.kind === "image" && <img key={i} src={`/api/media/${m.id}/file`} alt="" style={{ objectFit: fit }} />}
-          {m?.kind === "video" && <video key={i} src={`/api/media/${m.id}/file`} autoPlay muted={!!audio} onEnded={next}
-            style={{ objectFit: fit }} />}
-          {!m && <span className="muted">{t("Няма готови елементи.")}</span>}
+          <div className="preview-main" style={rects?.main}>
+            {m?.kind === "image" && <img key={i} src={`/api/media/${m.id}/file`} alt="" style={{ objectFit: fit }} />}
+            {m?.kind === "video" && <video key={i} src={`/api/media/${m.id}/file`} autoPlay muted={!!audio} onEnded={next}
+              style={{ objectFit: fit }} />}
+            {!m && <span className="muted">{t("Няма готови елементи.")}</span>}
+          </div>
+          {zone && rects && <ZoneLoop zone={zone} byId={byId} style={rects.zone} />}
         </div>
         {audio && <audio src={`/api/media/${audio.id}/file`} autoPlay loop controls />}
         <p className="muted small">{t("Прегледът е в браузъра. На устройството преходите и времената може леко да се различават.")}</p>

@@ -15,6 +15,8 @@ data class Manifest(
     /** Language of the player's own screens, chosen on the hub: "bg" or "en" ("" from older hubs). */
     val lang: String,
     val segments: List<Segment>,
+    /** Side zones the items refer to (Item.zone, 1-based). */
+    val zones: List<Zone>,
     val files: List<MediaFile>,
     /** The player version on the hub. */
     val app: MediaFile?,
@@ -36,11 +38,12 @@ data class Manifest(
                     Segment(
                         start = parseTime(s.optString("start")) ?: 0L,
                         end = parseTime(s.optString("end")),
-                        items = s.optJSONArray("items").objects().map {
-                            Item(it.optString("file"), it.optLong("duration_ms"), it.optString("fit", "meet"))
-                        },
+                        items = s.optJSONArray("items").objects().map(::item),
                         audio = s.optString("audio").ifEmpty { null },
                     )
+                },
+                zones = o.optJSONArray("zones").objects().map {
+                    Zone(it.optString("side"), it.optInt("percent"), it.optJSONArray("items").objects().map(::item))
                 },
                 files = o.optJSONArray("files").objects().map {
                     MediaFile(
@@ -57,6 +60,9 @@ data class Manifest(
                 },
             )
         }
+
+        private fun item(o: JSONObject) =
+            Item(o.optString("file"), o.optLong("duration_ms"), o.optString("fit", "meet"), o.optInt("zone"))
 
         private fun JSONArray?.objects(): List<JSONObject> =
             if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
@@ -75,7 +81,12 @@ data class Manifest(
 
 data class Segment(val start: Long, val end: Long?, val items: List<Item>, val audio: String?)
 
-/** One entry of the loop. durationMs 0: a video plays to its end. */
-data class Item(val file: String, val durationMs: Long, val fit: String)
+/** One entry of the loop. durationMs 0: a video plays to its end. zone: the
+ *  side zone shown while it plays (1-based into Manifest.zones), 0 for none. */
+data class Item(val file: String, val durationMs: Long, val fit: String, val zone: Int = 0)
+
+/** A strip along one side of the screen (left, right, top, bottom) taking
+ *  [percent] of its width or height; its pictures loop beside the playlist. */
+data class Zone(val side: String, val percent: Int, val items: List<Item>)
 
 data class MediaFile(val name: String, val url: String, val sha256: String, val size: Long, val kind: String)

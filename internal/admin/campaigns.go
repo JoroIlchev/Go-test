@@ -350,6 +350,13 @@ func (s *Server) checkSpec(r *http.Request, spec campaign.Spec, owner *store.Nod
 			return msg
 		}
 	}
+	if spec.Zone != nil {
+		for _, it := range spec.Zone.Items {
+			if msg := check(it.MediaID, "image"); msg != "" {
+				return msg
+			}
+		}
+	}
 	return ""
 }
 

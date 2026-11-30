@@ -50,8 +50,18 @@ type Segment struct {
 
 type PlanItem struct {
 	Media     *store.Media
-	DurationS float64 // images always; videos only when cut short (0: to the end)
-	Fit       string  // meet | fill | slice
+	DurationS float64   // images always; videos only when cut short (0: to the end)
+	Fit       string    // meet | fill | slice
+	Zone      *PlanZone // the side zone shown while the item plays; nil: full screen
+}
+
+// PlanZone is a campaign's side zone with its pictures in play order. All
+// items of one campaign share it, so the zone goes on looping across them.
+type PlanZone struct {
+	Side    string
+	Percent int
+	Fit     string
+	Items   []PlanItem
 }
 
 // Plan resolves the playables into the segments of the scheduling window
@@ -107,6 +117,7 @@ func (b Builder) playlist(p *Playable, from time.Time, media map[int64]*store.Me
 	if fit == "" {
 		fit = "meet"
 	}
+	zone := planZone(p.Spec.Zone, media)
 	var items []PlanItem
 	for _, i := range p.Spec.Sequence(b.seed(from, p.VersionID)) {
 		it := p.Spec.Items[i]
@@ -118,7 +129,7 @@ func (b Builder) playlist(p *Playable, from time.Time, media map[int64]*store.Me
 		if m.Kind == "image" && d <= 0 {
 			d = 10
 		}
-		items = append(items, PlanItem{Media: m, DurationS: d, Fit: fit})
+		items = append(items, PlanItem{Media: m, DurationS: d, Fit: fit, Zone: zone})
 	}
 	var audio *store.Media
 	if p.Spec.AudioID != 0 {
@@ -127,6 +138,28 @@ func (b Builder) playlist(p *Playable, from time.Time, media map[int64]*store.Me
 		}
 	}
 	return items, audio
+}
+
+// planZone resolves a side zone; nil when there is none or none of its
+// pictures is ready, and the campaign then plays full screen.
+func planZone(z *Zone, media map[int64]*store.Media) *PlanZone {
+	if z == nil {
+		return nil
+	}
+	fit := z.Fit
+	if fit == "" {
+		fit = "meet"
+	}
+	pz := &PlanZone{Side: z.Side, Percent: z.Percent, Fit: fit}
+	for _, it := range z.Items {
+		if m := media[it.MediaID]; m != nil && m.Status == "ready" && m.Kind == "image" {
+			pz.Items = append(pz.Items, PlanItem{Media: m, DurationS: it.DurationS, Fit: fit})
+		}
+	}
+	if len(pz.Items) == 0 {
+		return nil
+	}
+	return pz
 }
 
 // Build renders the SMIL index for a device. Segments become <par> blocks in

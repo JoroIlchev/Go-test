@@ -157,6 +157,15 @@ export interface CampaignSpec {
   order?: "" | "shuffle";
   /** Own ads only: plays this many times a day within the clients' content. */
   per_day?: number;
+  /** Splits the screen: the playlist gets the rest, the zone loops its pictures. */
+  zone?: CampaignZone;
+}
+
+export interface CampaignZone {
+  side: "left" | "right" | "top" | "bottom";
+  percent: number; // of the width (left, right) or height (top, bottom)
+  fit: "meet" | "fill" | "slice";
+  items: { media_id: number; duration_s: number }[];
 }
 
 export type CampaignState = "draft" | "pending" | "active" | "scheduled" | "expired" | "stopped";

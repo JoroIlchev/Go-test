@@ -43,6 +43,10 @@ export function fitWarnings(spec: CampaignSpec, idx: TreeIndex, byId: Map<number
       t(" — конвертирайте го до 1080p"));
     if (m.video_codec === "hevc") add(t("„{name}“ е H.265, а устройството не го поддържа", { name: m.name }), devices.filter((d) => !d.info!.hevc));
   }
+  for (const it of spec.zone?.items ?? []) {
+    const m = byId.get(it.media_id);
+    if (m) files.set(it.media_id, m);
+  }
   const total = [...files.values()].reduce((s, m) => s + m.size, 0);
   add(t("Кампанията е {size}, а няма толкова свободно място", { size: formatBytes(total) }),
     devices.filter((d) => d.info!.free_bytes > 0 && d.info!.free_bytes < total));

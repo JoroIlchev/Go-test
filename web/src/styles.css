@@ -263,6 +263,14 @@ details.prep[open] summary { margin-bottom: 4px; }
 .row-actions { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; }
 .screen16x9 { position: relative; width: min(100%, calc(65vh * 16 / 9)); margin: 0 auto; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
 .screen16x9 img, .screen16x9 video { position: absolute; inset: 0; width: 100%; height: 100%; }
+.preview-main { position: absolute; inset: 0; display: grid; place-items: center; }
+.zone-grid { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; align-items: start; }
+.zone-layout { position: relative; aspect-ratio: 16 / 9; background: #0d0f14; border-radius: 6px; overflow: hidden; font-size: 12px; }
+.zone-layout > div { display: grid; place-items: center; color: #fff; }
+.zl-main { background: #2b3550; }
+.zl-zone { background: var(--accent); }
+.zone-grid .ghost.on { border-color: var(--accent); color: var(--accent); }
+@media (max-width: 700px) { .zone-grid { grid-template-columns: 1fr; } }
 
 /* Login */
 .login-wrap { min-height: 100%; display: grid; place-items: center; padding: 16px; }

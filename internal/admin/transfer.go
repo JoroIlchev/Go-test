@@ -202,6 +202,16 @@ func (s *Server) importCampaign(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	spec.Items, spec.AudioID = items, ids[spec.AudioID]
+	if z := spec.Zone; z != nil {
+		zoneItems := []campaign.Item{}
+		for _, it := range z.Items {
+			if id, ok := ids[it.MediaID]; ok {
+				it.MediaID = id
+				zoneItems = append(zoneItems, it)
+			}
+		}
+		z.Items = zoneItems
+	}
 	spec.Targets = []int64{n.ID}
 	if n.House {
 		spec.Targets = []int64{}
