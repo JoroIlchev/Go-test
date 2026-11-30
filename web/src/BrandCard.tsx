@@ -78,7 +78,7 @@ function BrandForm({ node, initial, canInherit, onSave, onCancel }: {
         </button>
         {images.map((m) => (
           <button key={m.id} className={"pick" + (logo === m.id ? " on" : "")} title={m.name} onClick={() => setLogo(m.id)}>
-            {m.has_thumb ? <img src={`/api/media/${m.id}/thumb`} alt="" loading="lazy" /> : <span className="thumb-icon">🖼</span>}
+            {m.has_thumb ? <img src={`/api/media/${m.id}/thumb?v=${m.sha256.slice(0, 12)}`} alt="" loading="lazy" /> : <span className="thumb-icon">🖼</span>}
             <span className="pick-name">{m.name}</span>
           </button>
         ))}

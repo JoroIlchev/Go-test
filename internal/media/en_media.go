@@ -43,6 +43,8 @@ func init() {
 		"файл #%d липсва или още не е готов":                                    "file #%d is missing or not ready yet",
 		"Правене на видео от снимки":                                            "Making a video from images",
 		"видеото не можа да се направи: %w":                                     "the video could not be made: %w",
+		"таблото не можа да се направи: %w":                                     "the board could not be made: %w",
+		"Таблото е обновено":                                                    "Board updated",
 		"повторението на видеото не успя: %w":                                   "repeating the video failed: %w",
 		"шрифтът %s не е намерен (сложете го в tools\\fonts)":                   "font %s not found (put it into tools\\fonts)",
 	})

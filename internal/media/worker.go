@@ -296,10 +296,14 @@ func (w *Worker) encode(ctx context.Context, in string, portrait bool, opts Opti
 	return out, nil
 }
 
-// render turns the item's slideshow recipe into an MP4.
+// render turns the item's recipe into its file: a slideshow into an MP4,
+// a board into a PNG.
 func (w *Worker) render(ctx context.Context, m *store.Media) error {
 	if w.tools.FFmpeg == "" {
 		return errors.New(i18n.T("ffmpeg не е наличен на сървъра"))
+	}
+	if m.Kind == "image" {
+		return w.renderBoard(ctx, m)
 	}
 	sh, err := ParseSlideshow(m.Recipe)
 	if err == nil {
@@ -372,6 +376,77 @@ func (w *Worker) render(ctx context.Context, m *store.Media) error {
 		out = looped
 	}
 	return w.adopt(ctx, m, out)
+}
+
+// renderBoard draws the item's board recipe into a PNG and makes it the
+// item's content.
+func (w *Worker) renderBoard(ctx context.Context, m *store.Media) error {
+	b, err := ParseBoard(m.Recipe)
+	if err == nil {
+		err = b.Normalize()
+	}
+	if err != nil {
+		return fmt.Errorf(i18n.T("невалидна рецепта: %v"), err)
+	}
+	image := ""
+	if b.ImageID != 0 {
+		src, err := w.store.Media(ctx, b.ImageID)
+		if err != nil || src.Kind != "image" || src.Status != "ready" {
+			return fmt.Errorf(i18n.T("файл #%d липсва или още не е готов"), b.ImageID)
+		}
+		if image, err = filepath.Abs(w.storage.Path(src.SHA256, src.Ext)); err != nil {
+			return err
+		}
+	}
+	font, err := FindFont(Fonts[b.Font])
+	if err != nil {
+		return err
+	}
+	dir, err := w.storage.TempDir("board-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	out := filepath.Join(dir, "out.png")
+	job := b.Job(image, out)
+	for name, content := range job.Files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			return err
+		}
+	}
+	if err := copyFile(font, filepath.Join(dir, SlideshowFont)); err != nil {
+		return err
+	}
+	cmd := command(ctx, w.tools.FFmpeg, job.Args...)
+	cmd.Dir = dir
+	if err := run(cmd); err != nil {
+		return fmt.Errorf(i18n.T("таблото не можа да се направи: %w"), err)
+	}
+	if err := w.replace(m, out, "png"); err != nil {
+		return err
+	}
+	return w.inspectWith(ctx, m)
+}
+
+// RerenderBoard draws a board again after its recipe changed, in place: the
+// item keeps its id, so every campaign showing it gets the new picture.
+func (w *Worker) RerenderBoard(ctx context.Context, id int64) error {
+	if w.tools.FFmpeg == "" {
+		return errors.New(i18n.T("ffmpeg не е наличен на сървъра"))
+	}
+	m, err := w.store.Media(ctx, id)
+	if err != nil {
+		return err
+	}
+	old := *m
+	if err := w.renderBoard(ctx, m); err != nil {
+		return err
+	}
+	if old.SHA256 != m.SHA256 {
+		w.dropUnused(ctx, &old)
+	}
+	w.log.Info("Таблото е обновено", "табло", m.Name)
+	return nil
 }
 
 func (w *Worker) ffmpeg(ctx context.Context, args []string) error {

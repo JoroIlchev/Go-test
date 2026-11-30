@@ -22,10 +22,11 @@ type mediaDTO struct {
 	SourceID    *int64          `json:"source_id"`
 	CanEdit     bool            `json:"can_edit"`
 	Convertible bool            `json:"convertible"`
+	IsBoard     bool            `json:"is_board"` // drawn from text; can be edited
 }
 
 func (s *Server) toMediaDTO(u *store.User, m *store.Media, nodeOf func(int64) *store.Node) mediaDTO {
-	d := mediaDTO{Media: m, Warnings: []media.Warning{}}
+	d := mediaDTO{Media: m, Warnings: []media.Warning{}, IsBoard: m.Kind == "image" && m.Recipe != ""}
 	json.Unmarshal([]byte(m.Warnings), &d.Warnings)
 	if owner := nodeOf(m.NodeID); owner != nil {
 		d.OwnerName = owner.Name

@@ -80,6 +80,8 @@ var actionLabels = map[string]string{
 	"media.delete":       "Изтрит файл",
 	"media.convert":      "Конвертиране на видео",
 	"media.render":       "Видео от снимки",
+	"media.board":        "Направено табло",
+	"media.board_edit":   "Обновено табло",
 	"node.create":        "Създадено звено",
 	"node.rename":        "Преименувано звено",
 	"node.delete":        "Изтрито звено",

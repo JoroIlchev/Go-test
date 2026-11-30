@@ -1,0 +1,148 @@
+package admin
+
+import (
+	"net/http"
+	"strings"
+
+	"marquee/internal/auth"
+	"marquee/internal/i18n"
+	"marquee/internal/media"
+	"marquee/internal/store"
+)
+
+// Boards are pictures the hub draws from text (menus, price lists, opening
+// hours, timetables). Editing one draws it again in place: campaigns that
+// show it get the new picture without being published again.
+
+// checkBoard validates b for use at node.
+func (s *Server) checkBoard(r *http.Request, node *store.Node, b *media.Board) string {
+	if err := b.Normalize(); err != nil {
+		return err.Error()
+	}
+	if _, err := media.FindFont(media.Fonts[b.Font]); err != nil {
+		return "font not available on the server"
+	}
+	if b.ImageID != 0 {
+		if _, msg := s.usableMedia(r.Context(), node, b.ImageID, "image", s.nodeLookup(r)); msg != "" {
+			return msg
+		}
+	}
+	return ""
+}
+
+func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	var in struct {
+		NodeID int64       `json:"node_id"`
+		Name   string      `json:"name"`
+		Board  media.Board `json:"board"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	node, err := s.store.Node(r.Context(), in.NodeID)
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	if !auth.Can(u, node, auth.PermCreate) {
+		forbidden(w)
+		return
+	}
+	if s.worker.Tools().FFmpeg == "" {
+		writeErr(w, http.StatusBadRequest, "ffmpeg is not available on the server")
+		return
+	}
+	if msg := s.checkBoard(r, node, &in.Board); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		name = in.Board.Title
+	}
+	if name == "" {
+		name = i18n.T("Табло")
+	}
+	m, err := s.store.CreateMedia(r.Context(), store.NewMedia{
+		Node: node, Name: name, Kind: "image", Ext: "png", Recipe: in.Board.JSON(), UploadedBy: u.ID,
+	})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.worker.Enqueue(m.ID)
+	s.audit(r, "media.board", node.ID, name)
+	writeJSON(w, http.StatusAccepted, s.toMediaDTO(u, m, s.nodeLookup(r)))
+}
+
+// boardFor loads the board item at {id} that u may see, or answers the request.
+func (s *Server) boardFor(w http.ResponseWriter, r *http.Request) (*store.Media, *store.Node) {
+	m, owner := s.mediaFor(w, r)
+	if m == nil {
+		return nil, nil
+	}
+	if m.Kind != "image" || m.Recipe == "" {
+		writeErr(w, http.StatusBadRequest, "not a board")
+		return nil, nil
+	}
+	return m, owner
+}
+
+func (s *Server) getBoard(w http.ResponseWriter, r *http.Request) {
+	m, _ := s.boardFor(w, r)
+	if m == nil {
+		return
+	}
+	b, err := media.ParseBoard(m.Recipe)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"name": m.Name, "board": b})
+}
+
+// updateBoard draws the board again with the new texts, in place.
+func (s *Server) updateBoard(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	m, owner := s.boardFor(w, r)
+	if m == nil {
+		return
+	}
+	if !auth.Can(u, owner, auth.PermEdit) {
+		forbidden(w)
+		return
+	}
+	var in struct {
+		Board media.Board `json:"board"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if msg := s.checkBoard(r, owner, &in.Board); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	if m.Status != "ready" {
+		writeErr(w, http.StatusConflict, "the board is still being drawn")
+		return
+	}
+	old := m.Recipe
+	if err := s.store.SetMediaRecipe(r.Context(), m.ID, in.Board.JSON()); err != nil {
+		s.fail(w, err)
+		return
+	}
+	if err := s.worker.RerenderBoard(r.Context(), m.ID); err != nil {
+		s.store.SetMediaRecipe(r.Context(), m.ID, old)
+		s.log.Warn("Таблото не можа да се обнови", "табло", m.Name, "грешка", err)
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.audit(r, "media.board_edit", owner.ID, m.Name)
+	m, err := s.store.Media(r.Context(), m.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.toMediaDTO(u, m, s.nodeLookup(r)))
+}

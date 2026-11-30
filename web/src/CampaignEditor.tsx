@@ -227,7 +227,7 @@ export function CampaignEditor({ idx, id, onSelect }: Props) {
               {usable.filter((m) => m.kind !== "audio").map((m) => (
                 <button key={m.id} className="pick" disabled={m.status !== "ready"} title={m.name}
                   onClick={() => set({ items: [...spec.items, { media_id: m.id, duration_s: m.kind === "image" ? DEFAULT_IMAGE_S : 0 }] })}>
-                  {m.has_thumb ? <img src={`/api/media/${m.id}/thumb`} alt="" loading="lazy" /> : <span className="thumb-icon">▶</span>}
+                  {m.has_thumb ? <img src={`/api/media/${m.id}/thumb?v=${m.sha256.slice(0, 12)}`} alt="" loading="lazy" /> : <span className="thumb-icon">▶</span>}
                   <span className="pick-name">{m.name}</span>
                   {m.warnings.some((w) => w.level === "error") && <span className="pick-warn" title={t("Може да не тръгне на Android")}>!</span>}
                 </button>
@@ -323,7 +323,7 @@ function Playlist({ spec, byId, editable, onChange }: {
             onDragEnd={() => { dragFrom.current = null; setOver(null); }}>
             {editable && <span className="grip" title={t("Влачете за пренареждане")}>⋮⋮</span>}
             <span className="pl-num">{i + 1}</span>
-            <span className="pl-thumb">{m?.has_thumb ? <img src={`/api/media/${m.id}/thumb`} alt="" draggable={false} /> : "▶"}</span>
+            <span className="pl-thumb">{m?.has_thumb ? <img src={`/api/media/${m.id}/thumb?v=${m.sha256.slice(0, 12)}`} alt="" draggable={false} /> : "▶"}</span>
             <span className="pl-name">
               {m?.name ?? `#${it.media_id}`}
               <span className="muted small"> {m ? t(kindLabel[m.kind]) : ""}{m?.kind === "video" && m.duration_ms > 0 && ` · ${formatDuration(m.duration_ms)}`}</span>
@@ -387,7 +387,7 @@ function SequenceStrip({ spec, seq, byId }: { spec: CampaignSpec; seq: number[];
           const m = it && byId.get(it.media_id);
           return (
             <span key={k} className={"seq-cell" + ((it?.every ?? 0) >= 2 ? " focus" : "")} title={m?.name}>
-              {m?.has_thumb ? <img src={`/api/media/${m.id}/thumb`} alt="" draggable={false} /> : <span>{i + 1}</span>}
+              {m?.has_thumb ? <img src={`/api/media/${m.id}/thumb?v=${m.sha256.slice(0, 12)}`} alt="" draggable={false} /> : <span>{i + 1}</span>}
               <small>{i + 1}</small>
             </span>
           );
@@ -577,8 +577,8 @@ function PreviewPlayer({ spec, seq, byId, onClose }: { spec: CampaignSpec; seq: 
         </div>
         <div className="screen16x9">
           <div className="preview-main" style={rects?.main}>
-            {m?.kind === "image" && <img key={i} src={`/api/media/${m.id}/file`} alt="" style={{ objectFit: fit }} />}
-            {m?.kind === "video" && <video key={i} src={`/api/media/${m.id}/file`} autoPlay muted={!!audio} onEnded={next}
+            {m?.kind === "image" && <img key={i} src={`/api/media/${m.id}/file?v=${m.sha256.slice(0, 12)}`} alt="" style={{ objectFit: fit }} />}
+            {m?.kind === "video" && <video key={i} src={`/api/media/${m.id}/file?v=${m.sha256.slice(0, 12)}`} autoPlay muted={!!audio} onEnded={next}
               style={{ objectFit: fit }} />}
             {!m && <span className="muted">{t("Няма готови елементи.")}</span>}
           </div>

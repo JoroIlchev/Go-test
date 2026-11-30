@@ -135,6 +135,28 @@ export interface Media {
   source_id: number | null;
   can_edit: boolean;
   convertible: boolean;
+  /** Drawn by the hub from text; can be edited in place. */
+  is_board: boolean;
+}
+
+/** A picture the hub draws from text (menu, price list, hours, timetable). */
+export interface Board {
+  w: number;
+  h: number;
+  title: string;
+  rows: BoardRow[];
+  footer?: string;
+  font: TextStyle["font"];
+  background: string;
+  image_id?: number;
+  title_color: string;
+  text_color: string;
+  value_color: string;
+}
+
+export interface BoardRow {
+  name: string;
+  value?: string;
 }
 
 export interface CampaignItem {

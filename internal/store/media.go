@@ -157,6 +157,13 @@ func (s *Store) MarkMediaReady(ctx context.Context, id int64, p MediaProbe) erro
 	return err
 }
 
+// SetMediaRecipe replaces the recipe of a rendered item (a board being
+// edited); the worker then renders it again in place.
+func (s *Store) SetMediaRecipe(ctx context.Context, id int64, recipe string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media SET recipe = ? WHERE id = ?`, recipe, id)
+	return err
+}
+
 func (s *Store) MarkMediaFailed(ctx context.Context, id int64, msg string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE media SET status = 'failed', error = ? WHERE id = ?`, msg, id)
 	s.notify()

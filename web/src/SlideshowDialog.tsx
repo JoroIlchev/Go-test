@@ -191,7 +191,7 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
                   return (
                     <li key={i} className={"slide-row" + (i === cur ? " current" : "")} onClick={() => setSel(i)}>
                       <span className="pl-num">{i + 1}</span>
-                      <span className="pl-thumb">{m?.has_thumb && <img src={`/api/media/${m.id}/thumb`} alt="" />}</span>
+                      <span className="pl-thumb">{m?.has_thumb && <img src={`/api/media/${m.id}/thumb?v=${m.sha256.slice(0, 12)}`} alt="" />}</span>
                       <span className="pl-name">{m?.name ?? `#${it.media_id}`}</span>
                       <label className="dur">
                         <input type="number" min={1} max={120} value={it.duration_s}
@@ -220,7 +220,7 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
               {images.map((m) => (
                 <button key={m.id} className="pick" title={m.name}
                   onClick={() => { set({ items: [...items, { media_id: m.id, duration_s: DEFAULT_S }] }); setSel(items.length); }}>
-                  {m.has_thumb ? <img src={`/api/media/${m.id}/thumb`} alt="" loading="lazy" /> : <span className="thumb-icon">🖼</span>}
+                  {m.has_thumb ? <img src={`/api/media/${m.id}/thumb?v=${m.sha256.slice(0, 12)}`} alt="" loading="lazy" /> : <span className="thumb-icon">🖼</span>}
                   <span className="pick-name">{m.name}</span>
                 </button>
               ))}

@@ -3,6 +3,7 @@ import { api, errorText, uploadFile, type Media, type NodePrep, type Prep, type 
 import { can, formatBytes, formatDuration, type TreeIndex } from "./model";
 import { PrepFields, prepSummary } from "./PrepFields";
 import { SlideshowDialog } from "./SlideshowDialog";
+import { BoardDialog } from "./BoardDialog";
 import { locale, t } from "./i18n";
 import { warningText } from "./mediaText";
 
@@ -36,6 +37,8 @@ export function MediaLibrary({ me, idx, node }: Props) {
   const [query, setQuery] = useState("");
   const [preview, setPreview] = useState<Media | null>(null);
   const [slideshow, setSlideshow] = useState(false);
+  // A board being made (true) or edited (the item).
+  const [board, setBoard] = useState<Media | boolean>(false);
   const [error, setError] = useState("");
   const [prepInfo, setPrepInfo] = useState<NodePrep | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -188,6 +191,7 @@ export function MediaLibrary({ me, idx, node }: Props) {
         <input className="search" placeholder={t("Търсене…")} value={query} onChange={(e) => setQuery(e.target.value)} />
         <label className="check small"><input type="checkbox" checked={onlyHere} onChange={(e) => setOnlyHere(e.target.checked)} /> {t("само от това звено")}</label>
         <span className="spacer" />
+        {canUpload && ffmpeg && <button className="ghost" onClick={() => setBoard(true)}>📋 {t("Табло с текст")}</button>}
         {canUpload && ffmpeg && <button className="ghost" onClick={() => setSlideshow(true)}>🎬 {t("Видео от снимки")}</button>}
         <span className="muted small">{t("{n} файла · {size} тук", { n: items.length, size: formatBytes(totalSize) })}</span>
       </div>
@@ -202,7 +206,8 @@ export function MediaLibrary({ me, idx, node }: Props) {
                 if (name && name !== m.name) act(() => api("PATCH", `/api/media/${m.id}`, { name }));
               }}
               onDelete={() => confirm(t("Да изтрия ли „{name}“?", { name: m.name })) && act(() => api("DELETE", `/api/media/${m.id}`))}
-              onConvert={() => act(() => api("POST", `/api/media/${m.id}/convert`))} />
+              onConvert={() => act(() => api("POST", `/api/media/${m.id}/convert`))}
+              onEditBoard={ffmpeg ? () => setBoard(m) : undefined} />
           ))}
         </div>
       )}
@@ -214,12 +219,19 @@ export function MediaLibrary({ me, idx, node }: Props) {
           onClose={() => setSlideshow(false)}
           onCreated={() => { setSlideshow(false); load(); }} />
       )}
+      {board && (
+        <BoardDialog nodeId={node.id} library={items.filter((m) => idx.chain(node).some((n) => n.id === m.node_id))}
+          edit={typeof board === "boolean" ? undefined : board}
+          onClose={() => setBoard(false)}
+          onSaved={() => { setBoard(false); load(); }} />
+      )}
     </div>
   );
 }
 
-function MediaCard({ m, inherited, onPreview, onRename, onDelete, onConvert }: {
+function MediaCard({ m, inherited, onPreview, onRename, onDelete, onConvert, onEditBoard }: {
   m: Media; inherited: boolean; onPreview: () => void; onRename: () => void; onDelete: () => void; onConvert: () => void;
+  onEditBoard?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const errors = m.warnings.filter((w) => w.level === "error");
@@ -235,7 +247,7 @@ function MediaCard({ m, inherited, onPreview, onRename, onDelete, onConvert }: {
   return (
     <div className={"media-card" + (m.status === "failed" ? " failed" : "")}>
       <button className="thumb" onClick={onPreview} disabled={m.status !== "ready"} title={t("Преглед")}>
-        {m.has_thumb ? <img src={`/api/media/${m.id}/thumb`} alt="" loading="lazy" /> : (
+        {m.has_thumb ? <img src={`/api/media/${m.id}/thumb?v=${m.sha256.slice(0, 12)}`} alt="" loading="lazy" /> : (
           <span className="thumb-icon">{m.kind === "audio" ? "♪" : m.kind === "video" ? "▶" : "▣"}</span>
         )}
         <span className="kind-tag">{t(kindLabel[m.kind])}</span>
@@ -266,6 +278,7 @@ function MediaCard({ m, inherited, onPreview, onRename, onDelete, onConvert }: {
         )}
         <div className="card-actions">
           {m.convertible && <button className="primary small-btn" onClick={onConvert}>{t("Конвертирай за Android")}</button>}
+          {m.is_board && m.can_edit && m.status === "ready" && onEditBoard && <button className="link small" onClick={onEditBoard}>{t("Редактирай таблото")}</button>}
           {m.can_edit && <button className="link small" onClick={onRename}>{t("Преименувай")}</button>}
           {m.can_edit && <button className="link small danger" onClick={onDelete}>{t("Изтрий")}</button>}
         </div>
@@ -280,7 +293,7 @@ function Preview({ m, onClose }: { m: Media; onClose: () => void }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  const src = `/api/media/${m.id}/file`;
+  const src = `/api/media/${m.id}/file?v=${m.sha256.slice(0, 12)}`;
   return (
     <div className="modal-back" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>

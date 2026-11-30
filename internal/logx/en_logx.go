@@ -32,6 +32,7 @@ func init() {
 		"снимки":               "images",
 		"беше":                 "was",
 		"видео":                "video",
+		"табло":                "board",
 		"резултат":             "result",
 		"секунди":              "seconds",
 		"нови медийни файлове": "new media files",

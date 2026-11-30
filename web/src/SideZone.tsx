@@ -103,7 +103,7 @@ export function SideZone({ spec, images, byId, editable, onChange }: {
                 return (
                   <li key={i}>
                     <span className="pl-num">{i + 1}</span>
-                    <span className="pl-thumb">{m?.has_thumb && <img src={`/api/media/${m.id}/thumb`} alt="" />}</span>
+                    <span className="pl-thumb">{m?.has_thumb && <img src={`/api/media/${m.id}/thumb?v=${m.sha256.slice(0, 12)}`} alt="" />}</span>
                     <span className="pl-name">{m?.name ?? `#${it.media_id}`}</span>
                     <label className="dur">
                       <input type="number" min={1} max={3600} value={it.duration_s} disabled={!editable}
@@ -128,7 +128,7 @@ export function SideZone({ spec, images, byId, editable, onChange }: {
               {images.map((m) => (
                 <button key={m.id} className="pick" title={m.name} disabled={m.status !== "ready"}
                   onClick={() => setItems([...items, { media_id: m.id, duration_s: DEFAULT_ZONE_S }])}>
-                  {m.has_thumb ? <img src={`/api/media/${m.id}/thumb`} alt="" loading="lazy" /> : <span className="thumb-icon">🖼</span>}
+                  {m.has_thumb ? <img src={`/api/media/${m.id}/thumb?v=${m.sha256.slice(0, 12)}`} alt="" loading="lazy" /> : <span className="thumb-icon">🖼</span>}
                   <span className="pick-name">{m.name}</span>
                 </button>
               ))}
