@@ -235,7 +235,7 @@ func (sh Slideshow) Job(images []string, audio, out string) Job {
 	files := map[string]string{}
 	var g strings.Builder
 
-	args := []string{"-v", "error", "-y"}
+	args := []string{"-v", "error", "-y", "-filter_complex_threads", strconv.Itoa(encodeThreads)}
 	for _, img := range images {
 		args = append(args, "-i", img)
 	}
@@ -307,7 +307,7 @@ func (sh Slideshow) Job(images []string, audio, out string) Job {
 		"-c:v", "libx264", "-preset", "medium", "-crf", "20",
 		"-profile:v", "high", "-level:v", "4.1", "-pix_fmt", "yuv420p",
 		"-r", strconv.Itoa(slideshowFPS), "-g", strconv.Itoa(2*slideshowFPS))
-	args = append(append(args, colorArgs()...), "-t", num(total), "-movflags", "+faststart", out)
+	args = append(append(append(args, colorArgs()...), threadArgs()...), "-t", num(total), "-movflags", "+faststart", out)
 	return Job{Args: args, Files: files}
 }
 

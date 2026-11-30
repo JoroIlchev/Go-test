@@ -100,7 +100,7 @@ func (o Options) videoArgs(src, dst string, portrait bool) []string {
 		"-c:v", "libx264", "-preset", "medium", "-crf", strconv.Itoa(o.VideoCRF),
 		"-profile:v", "high", "-level:v", "4.1", "-pix_fmt", "yuv420p",
 		"-maxrate", "8M", "-bufsize", "16M", "-fpsmax", "30", "-vf", scale},
-		append(colorArgs(), "-c:a", "aac", "-b:a", "128k", "-ac", "2",
+		append(append(colorArgs(), threadArgs()...), "-c:a", "aac", "-b:a", "128k", "-ac", "2",
 			"-movflags", "+faststart", dst)...)
 }
 
