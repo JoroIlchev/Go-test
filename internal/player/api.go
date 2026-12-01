@@ -70,6 +70,9 @@ type manifestItem struct {
 	DurationMS int64  `json:"duration_ms"`    // 0: a video plays to its end
 	Fit        string `json:"fit"`            // meet | fill | slice
 	Zone       int    `json:"zone,omitempty"` // 1-based index into zones; 0: full screen
+	// Clock is drawn by the player over a corner while the item plays, in
+	// the manifest's timezone.
+	Clock *campaign.Clock `json:"clock,omitempty"`
 }
 
 // manifestZone splits the screen while an item that refers to it plays: the
@@ -220,7 +223,7 @@ func (h *Handler) manifest(ctx context.Context, r *http.Request, d *store.Device
 		}
 		for _, it := range s.Items {
 			ms.Items = append(ms.Items, manifestItem{File: addFile(it.Media),
-				DurationMS: int64(it.DurationS * 1000), Fit: it.Fit, Zone: zoneOf(it.Zone)})
+				DurationMS: int64(it.DurationS * 1000), Fit: it.Fit, Zone: zoneOf(it.Zone), Clock: it.Clock})
 		}
 		if s.Audio != nil {
 			ms.Audio = addFile(s.Audio)

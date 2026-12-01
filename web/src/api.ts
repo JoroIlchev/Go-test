@@ -207,6 +207,14 @@ export interface CampaignSpec {
   per_day?: number;
   /** Splits the screen: the playlist gets the rest, the zone loops its pictures. */
   zone?: CampaignZone;
+  /** The time in a corner, drawn by Marquee Player. */
+  clock?: CampaignClock;
+}
+
+export interface CampaignClock {
+  corner: "tl" | "tr" | "bl" | "br";
+  size: "s" | "m" | "l";
+  date: boolean;
 }
 
 export interface CampaignZone {

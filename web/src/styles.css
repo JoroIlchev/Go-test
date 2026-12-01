@@ -261,7 +261,7 @@ details.prep[open] summary { margin-bottom: 4px; }
 .days button { border: 1px solid var(--border); padding: 4px 10px; background: var(--surface); }
 .days button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 .row-actions { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; }
-.screen16x9 { position: relative; width: min(100%, calc(65vh * 16 / 9)); margin: 0 auto; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
+.screen16x9 { container-type: inline-size; position: relative; width: min(100%, calc(65vh * 16 / 9)); margin: 0 auto; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
 .screen16x9 img, .screen16x9 video { position: absolute; inset: 0; width: 100%; height: 100%; }
 .board-preview { width: 100%; max-height: 52vh; display: block; margin: 0 auto 8px; border-radius: 8px; background: #000; }
 .board-sheet { display: grid; gap: 8px; margin-bottom: 8px; }
@@ -279,6 +279,10 @@ details.prep[open] summary { margin-bottom: 4px; }
 .style-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
 .style-bar label { flex: 1 1 200px; }
 .preview-main { position: absolute; inset: 0; display: grid; place-items: center; }
+.preview-clock { position: absolute; z-index: 2; color: #fff; background: rgba(0,0,0,.45); border-radius: .25em; padding: .1em .35em; font-weight: 700; line-height: 1.15; text-align: center; font-variant-numeric: tabular-nums; }
+.preview-clock-date { font-size: .38em; font-weight: 600; padding-bottom: .2em; }
+.preview-clock.corner-tl { top: 3cqw; left: 3cqw; } .preview-clock.corner-tr { top: 3cqw; right: 3cqw; }
+.preview-clock.corner-bl { bottom: 3cqw; left: 3cqw; } .preview-clock.corner-br { bottom: 3cqw; right: 3cqw; }
 .zone-grid { display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 16px; align-items: start; }
 .zone-layout { position: relative; aspect-ratio: 16 / 9; background: #0d0f14; border-radius: 6px; overflow: hidden; font-size: 12px; }
 .zone-layout > div { display: grid; place-items: center; color: #fff; }

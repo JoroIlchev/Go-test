@@ -51,6 +51,7 @@ class Stage(
     // The playlist's part of the screen: all of it, or the rest beside a side zone.
     private val area = FrameLayout(context)
     private val side = ZoneView(context, decoder, ::decode, fileOf)
+    private val clockView = ClockView(context, clock)
     private var zone: Zone? = null
 
     private var manifest: Manifest? = null
@@ -69,6 +70,7 @@ class Stage(
         pictures.forEach { area.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         view.addView(area, FrameLayout.LayoutParams(-1, -1))
         view.addView(side.view, FrameLayout.LayoutParams(0, 0))
+        view.addView(clockView.view, FrameLayout.LayoutParams(-2, -2))
         video.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 // The video is on screen: let the picture above it go.
@@ -118,6 +120,7 @@ class Stage(
     fun release() {
         main.removeCallbacksAndMessages(null)
         side.release()
+        clockView.release()
         decoder.shutdownNow()
         video.release()
         music.release()
@@ -181,6 +184,7 @@ class Stage(
         current = it
         setPlaying(true)
         showZone(manifest?.zones?.getOrNull(it.zone - 1))
+        showClock(it.clock)
         if (isPicture(it)) playPicture(it) else playVideo(it, loop = ready.size == 1)
     }
 
@@ -209,6 +213,12 @@ class Stage(
         else FrameLayout.LayoutParams(-1, size, zoneGravity)
         area.layoutParams = if (across) FrameLayout.LayoutParams(w - size, -1, areaGravity)
         else FrameLayout.LayoutParams(-1, h - size, areaGravity)
+    }
+
+    private fun showClock(c: Clock?) {
+        val m = manifest
+        clockView.show(c, m?.timezone.orEmpty(), m?.lang.orEmpty(),
+            view.width.takeIf { it > 0 } ?: screenW, view.height.takeIf { it > 0 } ?: screenH)
     }
 
     private fun isPicture(it: Item) = manifest?.files?.firstOrNull { f -> f.name == it.file }?.kind != "video"
@@ -265,6 +275,7 @@ class Stage(
     private fun stopAll() {
         current = null
         showZone(null)
+        showClock(null)
         video.stop()
         pictures.forEach { it.animate().cancel(); it.alpha = 0f; it.setImageDrawable(null) }
         setPlaying(false)

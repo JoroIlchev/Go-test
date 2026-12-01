@@ -29,6 +29,9 @@ type Spec struct {
 	// Zone splits the screen: the playlist plays in the rest of it while
 	// the zone loops its own pictures beside it.
 	Zone *Zone `json:"zone,omitempty"`
+	// Clock shows the time over a corner while the campaign plays. Marquee
+	// Player draws it; other players do not show it.
+	Clock *Clock `json:"clock,omitempty"`
 	// Emergency marks a message made with the emergency button: it covers
 	// everything else, own ads included, until it is stopped.
 	Emergency bool `json:"emergency,omitempty"`
@@ -44,6 +47,13 @@ type Zone struct {
 	Percent int    `json:"percent"` // of the screen's width (left, right) or height (top, bottom)
 	Fit     string `json:"fit"`     // meet | fill | slice
 	Items   []Item `json:"items"`
+}
+
+// Clock is the time, and optionally the date under it, in a corner.
+type Clock struct {
+	Corner string `json:"corner"` // tl | tr | bl | br
+	Size   string `json:"size"`   // s | m | l
+	Date   bool   `json:"date"`
 }
 
 const (
@@ -181,6 +191,18 @@ func (s Spec) ValidateDraft(loc *time.Location) error {
 			if it.DurationS < 1 || it.DurationS > 3600 {
 				return fmt.Errorf("duration must be between 1 and 3600 seconds")
 			}
+		}
+	}
+	if c := s.Clock; c != nil {
+		switch c.Corner {
+		case "tl", "tr", "bl", "br":
+		default:
+			return fmt.Errorf("invalid clock corner %q", c.Corner)
+		}
+		switch c.Size {
+		case "s", "m", "l":
+		default:
+			return fmt.Errorf("invalid clock size %q", c.Size)
 		}
 	}
 	_, err := s.Rule(loc)

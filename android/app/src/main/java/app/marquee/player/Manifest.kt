@@ -14,6 +14,8 @@ data class Manifest(
     val site: String,
     /** Language of the player's own screens, chosen on the hub: "bg" or "en" ("" from older hubs). */
     val lang: String,
+    /** The hub's time zone (e.g. "Europe/Sofia"): the clock shows time in it. */
+    val timezone: String,
     val segments: List<Segment>,
     /** Side zones the items refer to (Item.zone, 1-based). */
     val zones: List<Zone>,
@@ -34,6 +36,7 @@ data class Manifest(
                 name = o.optString("name"),
                 site = o.optString("site"),
                 lang = o.optString("lang"),
+                timezone = o.optString("timezone"),
                 segments = o.optJSONArray("segments").objects().map { s ->
                     Segment(
                         start = parseTime(s.optString("start")) ?: 0L,
@@ -62,7 +65,8 @@ data class Manifest(
         }
 
         private fun item(o: JSONObject) =
-            Item(o.optString("file"), o.optLong("duration_ms"), o.optString("fit", "meet"), o.optInt("zone"))
+            Item(o.optString("file"), o.optLong("duration_ms"), o.optString("fit", "meet"), o.optInt("zone"),
+                o.optJSONObject("clock")?.let { Clock(it.optString("corner"), it.optString("size"), it.optBoolean("date")) })
 
         private fun JSONArray?.objects(): List<JSONObject> =
             if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
@@ -83,7 +87,10 @@ data class Segment(val start: Long, val end: Long?, val items: List<Item>, val a
 
 /** One entry of the loop. durationMs 0: a video plays to its end. zone: the
  *  side zone shown while it plays (1-based into Manifest.zones), 0 for none. */
-data class Item(val file: String, val durationMs: Long, val fit: String, val zone: Int = 0)
+data class Item(val file: String, val durationMs: Long, val fit: String, val zone: Int = 0, val clock: Clock? = null)
+
+/** The time drawn over a [corner] (tl, tr, bl, br) while an item plays; [size] s, m or l. */
+data class Clock(val corner: String, val size: String, val date: Boolean)
 
 /** A strip along one side of the screen (left, right, top, bottom) taking
  *  [percent] of its width or height; its pictures loop beside the playlist. */

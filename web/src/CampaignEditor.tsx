@@ -8,6 +8,7 @@ import type { Selection } from "./App";
 import { StateBadge } from "./CampaignList";
 import { SlideshowDialog } from "./SlideshowDialog";
 import { SideZone, ZoneLoop, zoneRects } from "./SideZone";
+import { ClockCard, ClockFace } from "./ClockCard";
 import { lang, locale, t } from "./i18n";
 
 interface Props {
@@ -240,6 +241,8 @@ export function CampaignEditor({ idx, id, onSelect }: Props) {
 
       <SideZone spec={spec} images={usable.filter((m) => m.kind === "image")} byId={byId} editable={editable}
         onChange={(zone) => set({ zone })} />
+
+      <ClockCard spec={spec} editable={editable} onChange={(clock) => set({ clock })} />
 
       <Schedule spec={spec} owner={owner} idx={idx} editable={editable} onChange={set} />
 
@@ -583,6 +586,7 @@ function PreviewPlayer({ spec, seq, byId, onClose }: { spec: CampaignSpec; seq: 
             {!m && <span className="muted">{t("Няма готови елементи.")}</span>}
           </div>
           {zone && rects && <ZoneLoop zone={zone} byId={byId} style={rects.zone} />}
+          {spec.clock && <ClockFace clock={spec.clock} />}
         </div>
         {audio && <audio src={`/api/media/${audio.id}/file`} autoPlay loop controls />}
         <p className="muted small">{t("Прегледът е в браузъра. На устройството преходите и времената може леко да се различават.")}</p>

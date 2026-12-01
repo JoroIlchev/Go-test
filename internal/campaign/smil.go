@@ -54,6 +54,7 @@ type PlanItem struct {
 	DurationS float64   // images always; videos only when cut short (0: to the end)
 	Fit       string    // meet | fill | slice
 	Zone      *PlanZone // the side zone shown while the item plays; nil: full screen
+	Clock     *Clock    // the clock shown while the item plays; nil: none
 }
 
 // PlanZone is a campaign's side zone with its pictures in play order. All
@@ -131,7 +132,7 @@ func (b Builder) playlist(p *Playable, from time.Time, media map[int64]*store.Me
 		if m.Kind == "image" && d <= 0 {
 			d = 10
 		}
-		items = append(items, PlanItem{Media: m, DurationS: d, Fit: fit, Zone: zone})
+		items = append(items, PlanItem{Media: m, DurationS: d, Fit: fit, Zone: zone, Clock: p.Spec.Clock})
 	}
 	var audio *store.Media
 	if p.Spec.AudioID != 0 {

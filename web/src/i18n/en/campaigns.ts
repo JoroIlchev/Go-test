@@ -184,4 +184,8 @@ export const campaigns: Record<string, string> = {
   "На хоризонтален Full HD екран: плейлист {main}, зона {zone}. Подгответе снимките за зоната в този размер.": "On a landscape Full HD screen: playlist {main}, zone {zone}. Prepare the zone pictures in that size.",
   "Зона": "Zone",
   "Снимки в зоната": "Pictures in the zone",
+  "Часовник": "Clock",
+  "Покажи часа": "Show the time",
+  "Часът (и датата) в ъгъла, върху всичко от кампанията. Рисува го Marquee Player, по часа на хъба — плейъри на други производители не го показват.": "The time (and the date) in a corner, over everything in the campaign. Marquee Player draws it, on the hub's time — players from other makers do not show it.",
+  "И датата под часа": "And the date under the time",
 };
