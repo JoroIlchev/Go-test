@@ -21,8 +21,10 @@ type Spec struct {
 	Days     []int   `json:"days"`    // ISO weekdays; empty = every day
 	TimeFrom string  `json:"time_from"`
 	TimeTo   string  `json:"time_to"`
-	Priority int     `json:"priority"`        // 0 normal, 1 high (e.g. a sale that replaces normal content)
-	Order    string  `json:"order,omitempty"` // "" in playlist order | shuffle (a new order every day)
+	// Times are further daily windows besides TimeFrom-TimeTo.
+	Times    []schedule.Window `json:"times,omitempty"`
+	Priority int               `json:"priority"`        // 0 normal, 1 high (e.g. a sale that replaces normal content)
+	Order    string            `json:"order,omitempty"` // "" in playlist order | shuffle (a new order every day)
 	// PerDay > 0 makes it a spot (the operator's own ad): the playlist
 	// plays once, that many times a day, within whatever else is on.
 	PerDay int `json:"per_day,omitempty"`
@@ -118,7 +120,7 @@ func (s Spec) MediaIDs() []int64 {
 
 // Rule converts the schedule fields, interpreting dates in loc.
 func (s Spec) Rule(loc *time.Location) (schedule.Rule, error) {
-	r := schedule.Rule{Days: s.Days, TimeFrom: s.TimeFrom, TimeTo: s.TimeTo, Priority: s.Priority}
+	r := schedule.Rule{Days: s.Days, TimeFrom: s.TimeFrom, TimeTo: s.TimeTo, More: s.Times, Priority: s.Priority}
 	if s.Emergency {
 		r.Priority = EmergencyPriority
 	}

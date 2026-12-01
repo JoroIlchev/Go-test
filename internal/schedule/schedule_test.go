@@ -102,6 +102,20 @@ func TestTimelineGapsAreDropped(t *testing.T) {
 	}
 }
 
+func TestExpandSeveralWindows(t *testing.T) {
+	// Breakfast 07:00-10:00 and dinner 18:00-22:00, plus a late window that
+	// overlaps dinner and runs past midnight: overlaps merge.
+	r := Rule{TimeFrom: "07:00", TimeTo: "10:00", More: []Window{{"18:00", "22:00"}, {"21:00", "01:00"}}}
+	check(t, r.Expand(at("2026-11-13 08:00"), at("2026-11-14 12:00"), sofia),
+		"11-13 08:00 → 11-13 10:00",
+		"11-13 18:00 → 11-14 01:00",
+		"11-14 07:00 → 11-14 10:00")
+	// The windows' order does not matter.
+	r2 := Rule{TimeFrom: "18:00", TimeTo: "22:00", More: []Window{{"07:00", "10:00"}}}
+	check(t, r2.Expand(at("2026-11-13 00:00"), at("2026-11-14 00:00"), sofia),
+		"11-13 07:00 → 11-13 10:00", "11-13 18:00 → 11-13 22:00")
+}
+
 func TestValidate(t *testing.T) {
 	bad := []Rule{
 		{Start: at("2026-11-12 00:00"), End: at("2026-11-11 00:00")},
@@ -109,6 +123,9 @@ func TestValidate(t *testing.T) {
 		{TimeFrom: "10:00"},
 		{TimeFrom: "25:00", TimeTo: "26:00"},
 		{TimeFrom: "10:00", TimeTo: "10:00"},
+		{More: []Window{{"10:00", "12:00"}}},
+		{TimeFrom: "08:00", TimeTo: "09:00", More: []Window{{"10:00", "1200"}}},
+		{TimeFrom: "08:00", TimeTo: "09:00", More: make([]Window, MaxWindows)},
 	}
 	for i, r := range bad {
 		if r.Validate() == nil {

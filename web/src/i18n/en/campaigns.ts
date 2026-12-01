@@ -188,4 +188,6 @@ export const campaigns: Record<string, string> = {
   "Покажи часа": "Show the time",
   "Часът (и датата) в ъгъла, върху всичко от кампанията. Рисува го Marquee Player, по часа на хъба — плейъри на други производители не го показват.": "The time (and the date) in a corner, over everything in the campaign. Marquee Player draws it, on the hub's time — players from other makers do not show it.",
   "И датата под часа": "And the date under the time",
+  "Още часове": "More hours",
+  "Например закуска 07:00–10:00 и вечеря 18:00–22:00. Часовете може да минават след полунощ.": "For example breakfast 07:00–10:00 and dinner 18:00–22:00. Hours may run past midnight.",
 };

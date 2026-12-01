@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fitWarnings } from "./deviceFit";
 import {
-  api, errorText, type CampaignDetail, type CampaignSpec, type CampaignVersion, type Media, type TreeNode, type User,
+  api, errorText, type CampaignDetail, type CampaignSpec, type CampaignVersion, type Media, type TimeWindow, type TreeNode, type User,
 } from "./api";
 import { formatDuration, type TreeIndex } from "./model";
 import type { Selection } from "./App";
@@ -18,6 +18,8 @@ interface Props {
   onSelect: (s: Selection) => void;
 }
 
+// As many daily windows as the hub accepts (schedule.MaxWindows).
+const MAX_WINDOWS = 6;
 const DAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
 const kindLabel = { image: "Снимка", video: "Видео", audio: "Аудио" };
 const when = (iso: string) => new Date(iso).toLocaleString(locale());
@@ -411,6 +413,12 @@ function Schedule({ spec, owner, idx, editable, onChange }: {
     : subtree(idx, owner);
   const days = spec.days ?? [];
   const windowOn = spec.time_from !== "" || spec.time_to !== "";
+  // The first window lives in time_from/time_to, the others in times.
+  const windows = windowOn ? [{ from: spec.time_from, to: spec.time_to }, ...(spec.times ?? [])] : [];
+  const setWindows = (ws: TimeWindow[]) => onChange(ws.length
+    ? { time_from: ws[0].from, time_to: ws[0].to, times: ws.length > 1 ? ws.slice(1) : undefined }
+    : { time_from: "", time_to: "", times: undefined });
+  const setWindow = (i: number, p: Partial<TimeWindow>) => setWindows(windows.map((w, j) => (j === i ? { ...w, ...p } : w)));
   const toggleTarget = (id: number) =>
     onChange({ targets: spec.targets.includes(id) ? spec.targets.filter((t) => t !== id) : [...spec.targets, id] });
 
@@ -452,15 +460,22 @@ function Schedule({ spec, owner, idx, editable, onChange }: {
 
           <label className="check">
             <input type="checkbox" disabled={!editable} checked={windowOn}
-              onChange={(e) => onChange(e.target.checked ? { time_from: "11:00", time_to: "14:00" } : { time_from: "", time_to: "" })} />
+              onChange={(e) => setWindows(e.target.checked ? [{ from: "11:00", to: "14:00" }] : [])} />
             {t("Само в определени часове")}
           </label>
-          {windowOn && (
-            <div className="grid2">
-              <label>{t("От час")}<input type="time" value={spec.time_from} disabled={!editable} onChange={(e) => onChange({ time_from: e.target.value })} /></label>
-              <label>{t("До час")}<input type="time" value={spec.time_to} disabled={!editable} onChange={(e) => onChange({ time_to: e.target.value })} /></label>
+          {windows.map((w, i) => (
+            <div key={i} className="time-window">
+              <label>{t("От час")}<input type="time" value={w.from} disabled={!editable} onChange={(e) => setWindow(i, { from: e.target.value })} /></label>
+              <label>{t("До час")}<input type="time" value={w.to} disabled={!editable} onChange={(e) => setWindow(i, { to: e.target.value })} /></label>
+              {editable && windows.length > 1 && (
+                <button type="button" className="ghost icon danger" onClick={() => setWindows(windows.filter((_, j) => j !== i))} aria-label={t("Махни")}>✕</button>
+              )}
             </div>
+          ))}
+          {windowOn && editable && windows.length < MAX_WINDOWS && (
+            <button type="button" className="ghost" onClick={() => setWindows([...windows, { from: "18:00", to: "21:00" }])}>+ {t("Още часове")}</button>
           )}
+          {windows.length > 1 && <p className="muted small">{t("Например закуска 07:00–10:00 и вечеря 18:00–22:00. Часовете може да минават след полунощ.")}</p>}
         </fieldset>
 
         {house ? (

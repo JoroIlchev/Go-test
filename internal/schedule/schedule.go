@@ -19,8 +19,20 @@ type Rule struct {
 	Days     []int     // ISO weekdays 1 (Mon) .. 7 (Sun); empty = every day
 	TimeFrom string    // "HH:MM"; empty = whole day
 	TimeTo   string    // "HH:MM"; earlier than TimeFrom = runs past midnight
-	Priority int       // higher wins; equal priorities share the screen
+	// More are further daily windows besides TimeFrom-TimeTo (e.g. a
+	// breakfast and a dinner menu); they need TimeFrom-TimeTo set.
+	More     []Window
+	Priority int // higher wins; equal priorities share the screen
 }
+
+// Window is a daily time window like TimeFrom-TimeTo.
+type Window struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// MaxWindows is how many daily windows a rule may have in all.
+const MaxWindows = 6
 
 type Interval struct {
 	Start, End time.Time
@@ -49,20 +61,36 @@ func (r Rule) Validate() error {
 	if (r.TimeFrom == "") != (r.TimeTo == "") {
 		return fmt.Errorf("set both time_from and time_to, or neither")
 	}
+	if r.TimeFrom == "" && len(r.More) > 0 {
+		return fmt.Errorf("set the first time window before adding more")
+	}
+	if 1+len(r.More) > MaxWindows {
+		return fmt.Errorf("at most %d time windows a day", MaxWindows)
+	}
 	if r.TimeFrom != "" {
-		from, err := ParseClock(r.TimeFrom)
-		if err != nil {
-			return err
-		}
-		to, err := ParseClock(r.TimeTo)
-		if err != nil {
-			return err
-		}
-		if from == to {
-			return fmt.Errorf("time_from and time_to must differ")
+		for _, w := range r.windows() {
+			from, err := ParseClock(w.From)
+			if err != nil {
+				return err
+			}
+			to, err := ParseClock(w.To)
+			if err != nil {
+				return err
+			}
+			if from == to {
+				return fmt.Errorf("time_from and time_to must differ")
+			}
 		}
 	}
 	return nil
+}
+
+// windows is every daily window of the rule; none for a rule that runs all day.
+func (r Rule) windows() []Window {
+	if r.TimeFrom == "" {
+		return nil
+	}
+	return append([]Window{{r.TimeFrom, r.TimeTo}}, r.More...)
 }
 
 // Expand returns the rule's active intervals within [from, to), merged where
@@ -83,16 +111,21 @@ func (r Rule) Expand(from, to time.Time, loc *time.Location) []Interval {
 	for _, d := range r.Days {
 		days[d] = true
 	}
-	fromMin, toMin := 0, 24*60
-	if r.TimeFrom != "" {
-		fromMin, _ = ParseClock(r.TimeFrom)
-		toMin, _ = ParseClock(r.TimeTo)
-		if toMin <= fromMin {
-			toMin += 24 * 60 // past midnight into the next day
+	type span struct{ from, to int } // minutes after the day's midnight
+	spans := []span{{0, 24 * 60}}
+	if ws := r.windows(); len(ws) > 0 {
+		spans = spans[:0]
+		for _, w := range ws {
+			from, _ := ParseClock(w.From)
+			to, _ := ParseClock(w.To)
+			if to <= from {
+				to += 24 * 60 // past midnight into the next day
+			}
+			spans = append(spans, span{from, to})
 		}
 	}
 
-	var out []Interval
+	var all []Interval
 	// Start a day early: yesterday's window may run past midnight into lo.
 	l := lo.In(loc)
 	day := time.Date(l.Year(), l.Month(), l.Day()-1, 0, 0, 0, 0, loc)
@@ -102,25 +135,33 @@ func (r Rule) Expand(from, to time.Time, loc *time.Location) []Interval {
 			wd = 7
 		}
 		if len(days) == 0 || days[wd] {
-			s := atMinute(day, fromMin, loc)
-			e := atMinute(day, toMin, loc)
-			if s.Before(lo) {
-				s = lo
-			}
-			if e.After(hi) {
-				e = hi
-			}
-			if e.After(s) {
-				if n := len(out); n > 0 && !s.After(out[n-1].End) {
-					if e.After(out[n-1].End) {
-						out[n-1].End = e
-					}
-				} else {
-					out = append(out, Interval{s, e})
+			for _, sp := range spans {
+				s := atMinute(day, sp.from, loc)
+				e := atMinute(day, sp.to, loc)
+				if s.Before(lo) {
+					s = lo
+				}
+				if e.After(hi) {
+					e = hi
+				}
+				if e.After(s) {
+					all = append(all, Interval{s, e})
 				}
 			}
 		}
 		day = time.Date(day.Year(), day.Month(), day.Day()+1, 0, 0, 0, 0, loc)
+	}
+	// Windows may overlap or run past midnight into the next day's: merge.
+	sort.Slice(all, func(i, j int) bool { return all[i].Start.Before(all[j].Start) })
+	var out []Interval
+	for _, iv := range all {
+		if n := len(out); n > 0 && !iv.Start.After(out[n-1].End) {
+			if iv.End.After(out[n-1].End) {
+				out[n-1].End = iv.End
+			}
+			continue
+		}
+		out = append(out, iv)
 	}
 	return out
 }

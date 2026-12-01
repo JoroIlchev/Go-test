@@ -201,6 +201,8 @@ export interface CampaignSpec {
   days: number[] | null;
   time_from: string;
   time_to: string;
+  /** Further daily windows besides time_from-time_to (breakfast and dinner, say). */
+  times?: TimeWindow[];
   priority: number;
   order?: "" | "shuffle";
   /** Own ads only: plays this many times a day within the clients' content. */
@@ -209,6 +211,11 @@ export interface CampaignSpec {
   zone?: CampaignZone;
   /** The time in a corner, drawn by Marquee Player. */
   clock?: CampaignClock;
+}
+
+export interface TimeWindow {
+  from: string;
+  to: string;
 }
 
 export interface CampaignClock {

@@ -12,6 +12,7 @@ import (
 
 	"marquee/internal/campaign"
 	"marquee/internal/player"
+	"marquee/internal/schedule"
 )
 
 // A campaign with a clock: every item tells the player to draw it.
@@ -76,5 +77,30 @@ func TestCampaignClock(t *testing.T) {
 				t.Fatalf("an item without the clock: %+v", s.Items)
 			}
 		}
+	}
+}
+
+// A campaign can play in several daily windows; too many are refused.
+func TestCampaignTimeWindows(t *testing.T) {
+	e := newEnv(t)
+	root := e.login("root@hub")
+	gym := root.mustNode(nil, "client", "Gym")
+	var c struct{ ID int64 }
+	root.mustDo("POST", "/api/campaigns", map[string]any{"node_id": gym, "name": "Menu"}, http.StatusCreated, &c)
+	draft := func(times []schedule.Window) int {
+		spec := campaign.Spec{Targets: []int64{gym}, TimeFrom: "07:00", TimeTo: "10:00", Times: times}
+		code, _ := root.do("PUT", "/api/campaigns/"+itoa(c.ID)+"/draft", map[string]any{"name": "Menu", "spec": spec}, nil)
+		return code
+	}
+	if code := draft([]schedule.Window{{From: "18:00", To: "22:00"}}); code != http.StatusOK {
+		t.Fatalf("breakfast and dinner: %d", code)
+	}
+	var got struct{ Draft campaign.Spec }
+	root.mustDo("GET", "/api/campaigns/"+itoa(c.ID), nil, http.StatusOK, &got)
+	if len(got.Draft.Times) != 1 || got.Draft.Times[0].From != "18:00" {
+		t.Fatalf("windows kept: %+v", got.Draft)
+	}
+	if code := draft(make([]schedule.Window, schedule.MaxWindows)); code != http.StatusBadRequest {
+		t.Fatalf("too many windows: %d", code)
 	}
 }
