@@ -151,6 +151,16 @@ func (s *Server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 			part.Close()
 			continue
 		}
+		if isZip(filename) {
+			rs, err := s.unpackZip(r, part, filename, n, prep, u)
+			part.Close()
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			results = append(results, rs...)
+			continue
+		}
 		res := uploadResult{Name: filename}
 		kind, ext, ok := media.KindOf(filename)
 		if !ok {

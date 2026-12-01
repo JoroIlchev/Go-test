@@ -22,7 +22,8 @@ interface Upload {
   done?: boolean;
 }
 
-const ACCEPT = ".jpg,.jpeg,.png,.gif,.webp,.mp4,.m4v,.mov,.webm,.mkv,.avi,.mp3,.m4a,.aac,.ogg,.wav";
+// A ZIP is unpacked on the hub: Canva and other design tools download multi-page designs as one.
+const ACCEPT = ".jpg,.jpeg,.png,.gif,.webp,.mp4,.m4v,.mov,.webm,.mkv,.avi,.mp3,.m4a,.aac,.ogg,.wav,.zip";
 type KindFilter = "all" | "image" | "video" | "audio";
 const kindLabel = { image: "Снимка", video: "Видео", audio: "Аудио" }; // translated where shown
 
@@ -135,7 +136,8 @@ export function MediaLibrary({ me, idx, node }: Props) {
         <div className={"dropzone" + (drag ? " over" : "")} onClick={() => inputRef.current?.click()}
           role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}>
           <strong>{t("Пуснете файлове тук")}</strong> {t("или натиснете за избор")}
-          <span className="muted small">{t("Снимки (JPG, PNG, GIF), видео (MP4, MOV…) и аудио (MP3, AAC). Качват се в „{name}“ и се виждат от всичко под него.", { name: node.name })}</span>
+          <span className="muted small">{t("Снимки (JPG, PNG, GIF), видео (MP4, MOV…) и аудио (MP3, AAC). Качват се в „{name}“ и се виждат от всичко под него.", { name: node.name })}
+            {" "}{t("Дизайн от Canva с много страници: Сподели → Изтегли → PNG, всички страници — пуснете получения ZIP тук и страниците влизат подред.")}</span>
           <input ref={inputRef} type="file" multiple accept={ACCEPT} hidden
             onChange={(e) => { if (e.target.files?.length) uploadAll([...e.target.files]); e.target.value = ""; }} />
         </div>

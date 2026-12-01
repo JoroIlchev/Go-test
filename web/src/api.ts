@@ -397,7 +397,9 @@ export function uploadFile(nodeId: number, file: File, onProgress: (fraction: nu
         reject(new ApiError(xhr.status, msg));
         return;
       }
-      resolve((JSON.parse(xhr.responseText) as UploadResult[])[0] ?? { name: file.name, error: "empty response" });
+      // A ZIP answers once per file in it: the first failure, if any, stands for all.
+      const results = JSON.parse(xhr.responseText) as UploadResult[];
+      resolve(results.find((r) => r.error) ?? results[0] ?? { name: file.name, error: "empty response" });
     };
     xhr.onerror = () => reject(new ApiError(0, "Връзката прекъсна"));
     const fd = new FormData();
@@ -473,6 +475,9 @@ const messages: Record<string, string> = {
   "devices can only be placed on a site": "Устройство се добавя само към обект",
   "unsupported file type": "Неподдържан тип файл",
   "file too large": "Файлът е твърде голям",
+  "not a valid ZIP archive": "Повреден ZIP архив",
+  "the ZIP archive has no pictures, videos or sound": "В ZIP архива няма снимки, видео или аудио",
+  "the ZIP archive has too many files": "ZIP архивът има твърде много файлове (най-много 200)",
   "ffmpeg is not available on the server": "На сървъра няма ffmpeg",
   "used in a campaign": "Файлът се използва в кампания",
   "the playlist is empty": "Плейлистът е празен",
