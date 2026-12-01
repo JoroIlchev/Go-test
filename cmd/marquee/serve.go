@@ -125,6 +125,7 @@ func run(ctx context.Context, c *config, log *slog.Logger, logs *logx.DailyFile)
 	}
 	worker := media.NewWorker(st, storage, tools, log)
 	worker.SetLocation(loc)
+	media.UserAgent = "marquee-hub/" + version + " (+https://github.com/JoroIlchev/Go-test)"
 	worker.SetOptions(func(ctx context.Context) media.Options {
 		set, err := ops.Load(ctx, st)
 		if err != nil {
@@ -191,6 +192,7 @@ func run(ctx context.Context, c *config, log *slog.Logger, logs *logx.DailyFile)
 	g.Go(func() error { worker.Run(gctx); return nil })
 	g.Go(func() error { worker.RunCountdowns(gctx); return nil })
 	g.Go(func() error { worker.RunSheets(gctx); return nil })
+	g.Go(func() error { worker.RunWeather(gctx); return nil })
 	g.Go(func() error { monitor.Run(gctx); return nil })
 	g.Go(func() error { backup.Run(gctx); return nil })
 	for _, srv := range servers {

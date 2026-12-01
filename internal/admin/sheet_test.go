@@ -44,7 +44,7 @@ func TestBoardFromSheet(t *testing.T) {
 	if code, body := root.do("POST", "/api/media/board", map[string]any{"node_id": gym, "board": board}, nil); code != http.StatusBadRequest {
 		t.Fatalf("the hub reads a table on its own machine: %d %s", code, body)
 	}
-	e.worker.SetSheetClient(sheet.Client())
+	e.worker.SetWebClient(sheet.Client())
 	var preview struct{ Rows []struct{ Name, Value string } }
 	root.mustDo("POST", "/api/media/sheet", map[string]any{"node_id": gym, "sheet": sheet.URL + "/menu.csv", "header": false}, http.StatusOK, &preview)
 	if len(preview.Rows) != 3 || preview.Rows[0].Name != "Ястие" {

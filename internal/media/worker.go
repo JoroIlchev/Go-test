@@ -32,13 +32,13 @@ type Worker struct {
 	queue   chan int64
 	options func(context.Context) Options
 	loc     *time.Location // for countdown boards; nil = the machine's zone
-	sheets  *http.Client   // reads the tables boards take their rows from
+	web     *http.Client   // reads boards' tables and forecasts
 	boardMu sync.Mutex     // one board recipe change at a time
 }
 
 func NewWorker(st *store.Store, storage *Storage, tools Tools, log *slog.Logger) *Worker {
 	return &Worker{store: st, storage: storage, tools: tools, log: log, queue: make(chan int64, 10000),
-		options: func(context.Context) Options { return DefaultOptions() }, sheets: SafeSheetClient()}
+		options: func(context.Context) Options { return DefaultOptions() }, web: SafeWebClient()}
 }
 
 func (w *Worker) Tools() Tools { return w.tools }
@@ -509,13 +509,23 @@ func (w *Worker) EditBoard(ctx context.Context, id int64, recipe string) error {
 	return nil
 }
 
-// SetSheetClient replaces the client that reads boards' tables (tests read
-// from the local machine, which the default client refuses).
-func (w *Worker) SetSheetClient(c *http.Client) { w.sheets = c }
+// SetWebClient replaces the client that reads boards' tables and forecasts
+// (tests read from the local machine, which the default client refuses).
+func (w *Worker) SetWebClient(c *http.Client) { w.web = c }
+
+// FetchForecast reads the forecast a weather board shows.
+func (w *Worker) FetchForecast(ctx context.Context, wb BoardWeather) (Forecast, error) {
+	return FetchForecast(ctx, w.web, wb, w.location())
+}
+
+// SearchPlaces finds places for a weather board.
+func (w *Worker) SearchPlaces(ctx context.Context, query, lang string) ([]Place, error) {
+	return SearchPlaces(ctx, w.web, query, lang)
+}
 
 // FetchSheet reads a board's rows from the table at link.
 func (w *Worker) FetchSheet(ctx context.Context, link string, header bool) ([]BoardRow, error) {
-	return FetchSheet(ctx, w.sheets, link, header)
+	return FetchSheet(ctx, w.web, link, header)
 }
 
 // RefreshSheets reads the tables of every board that takes its rows from
@@ -546,15 +556,73 @@ func (w *Worker) RefreshSheets(ctx context.Context) {
 			r.rows, r.err = w.FetchSheet(ctx, b.Sheet, b.SheetHeader)
 			cache[key] = r
 		}
-		if err := w.applySheet(ctx, m.ID, b, r.rows, r.err); err != nil {
+		err = w.applyLive(ctx, m.ID, func(cur Board) bool {
+			return cur.Sheet == b.Sheet && cur.SheetHeader == b.SheetHeader
+		}, func(cur *Board) (string, bool) {
+			if r.err != nil {
+				return r.err.Error(), false
+			}
+			if slices.Equal(cur.Rows, r.rows) {
+				return "", false
+			}
+			cur.Rows = r.rows
+			return "", true
+		}, func(b *Board) *string { return &b.SheetError })
+		if err != nil {
 			w.log.Warn("Таблото не се обнови от таблицата", "табло", m.Name, "грешка", err)
 		}
 	}
 }
 
-// applySheet puts the rows read for was (the recipe before the read) on the
-// board, unless the board was edited meanwhile.
-func (w *Worker) applySheet(ctx context.Context, id int64, was Board, rows []BoardRow, readErr error) error {
+// RefreshWeather reads the forecasts of the weather boards and draws again
+// the boards whose forecast changed; a failed read leaves the board as it
+// was and notes why on it.
+func (w *Worker) RefreshWeather(ctx context.Context) {
+	boards, err := w.store.MediaWithRecipe(ctx, "image", `%"weather":{%`)
+	if err != nil {
+		w.log.Warn("Таблата с прогноза не се заредиха", "грешка", err)
+		return
+	}
+	type read struct {
+		f   Forecast
+		err error
+	}
+	cache := map[string]read{}
+	for _, m := range boards {
+		if ctx.Err() != nil {
+			return
+		}
+		b, err := ParseBoard(m.Recipe)
+		if err != nil || b.Weather == nil || m.Status != "ready" {
+			continue
+		}
+		key := fmt.Sprint(b.Weather.Lat, b.Weather.Lon)
+		r, ok := cache[key]
+		if !ok {
+			r.f, r.err = w.FetchForecast(ctx, *b.Weather)
+			cache[key] = r
+		}
+		err = w.applyLive(ctx, m.ID, func(cur Board) bool {
+			return cur.Weather != nil && cur.Weather.Lat == b.Weather.Lat && cur.Weather.Lon == b.Weather.Lon
+		}, func(cur *Board) (string, bool) {
+			if r.err != nil {
+				return r.err.Error(), false
+			}
+			was := cur.JSON()
+			r.f.Apply(cur)
+			return "", cur.JSON() != was
+		}, func(b *Board) *string { return &b.WeatherError })
+		if err != nil {
+			w.log.Warn("Таблото с прогноза не се обнови", "табло", m.Name, "грешка", err)
+		}
+	}
+}
+
+// applyLive changes a board from what was read for it, unless it was edited
+// meanwhile (same reports it still takes the same source): update returns
+// the note to keep on the board and whether its texts changed, note points
+// at where the note goes.
+func (w *Worker) applyLive(ctx context.Context, id int64, same func(Board) bool, update func(*Board) (string, bool), note func(*Board) *string) error {
 	w.boardMu.Lock()
 	defer w.boardMu.Unlock()
 	m, err := w.store.Media(ctx, id)
@@ -562,26 +630,23 @@ func (w *Worker) applySheet(ctx context.Context, id int64, was Board, rows []Boa
 		return err
 	}
 	b, err := ParseBoard(m.Recipe)
-	if err != nil || b.Sheet != was.Sheet || b.SheetHeader != was.SheetHeader || m.Status != "ready" {
+	if err != nil || !same(b) || m.Status != "ready" {
 		return nil
 	}
-	note := func(msg string) error {
-		if b.SheetError == msg {
+	before, orig := *note(&b), b
+	msg, changed := update(&b)
+	if changed {
+		// Rows the board cannot show leave it as it was, with the reason.
+		if err := b.Normalize(); err != nil {
+			b, msg, changed = orig, err.Error(), false
+		}
+	}
+	*note(&b) = msg
+	if !changed {
+		if msg == before {
 			return nil
 		}
-		b.SheetError = msg
 		return w.store.SetMediaRecipe(ctx, id, b.JSON())
-	}
-	if readErr != nil {
-		return note(readErr.Error())
-	}
-	if slices.Equal(b.Rows, rows) {
-		return note("")
-	}
-	b.Rows, b.SheetError = rows, ""
-	if err := b.Normalize(); err != nil {
-		b.Rows = was.Rows
-		return note(err.Error())
 	}
 	if err := w.store.SetMediaRecipe(ctx, id, b.JSON()); err != nil {
 		return err
@@ -591,6 +656,18 @@ func (w *Worker) applySheet(ctx context.Context, id int64, was Board, rows []Boa
 		return err
 	}
 	return nil
+}
+
+// RunWeather refreshes the weather boards every WeatherEvery until ctx ends.
+func (w *Worker) RunWeather(ctx context.Context) {
+	for {
+		w.RefreshWeather(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(WeatherEvery):
+		}
+	}
 }
 
 // RunSheets refreshes the boards' tables every SheetEvery until ctx ends.

@@ -138,6 +138,8 @@ func New(st *store.Store, log *slog.Logger, cfg Config) *Server {
 	s.mux.Handle("POST /api/media/render", s.authed(s.renderSlideshow))
 	s.mux.Handle("POST /api/media/board", s.authed(s.createBoard))
 	s.mux.Handle("POST /api/media/sheet", s.authed(s.readSheet))
+	s.mux.Handle("POST /api/media/weather", s.authed(s.readWeather))
+	s.mux.Handle("GET /api/places", s.authed(s.searchPlaces))
 	s.mux.Handle("GET /api/media/{id}/board", s.authed(s.getBoard))
 	s.mux.Handle("PUT /api/media/{id}/board", s.authed(s.updateBoard))
 	s.mux.Handle("GET /api/styles", s.authed(s.listStyles))

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"marquee/internal/i18n"
 )
 
 // Board is the recipe for a picture made of text: a title, rows of
@@ -38,6 +40,11 @@ type Board struct {
 	Sheet       string `json:"sheet,omitempty"`
 	SheetHeader bool   `json:"sheet_header,omitempty"` // the table's first row holds column names
 	SheetError  string `json:"sheet_error,omitempty"`
+	// Weather makes the board a forecast: the subtitle and the rows are
+	// written from it (see Forecast.Apply); WeatherError says why the last
+	// read failed while the board keeps the last forecast.
+	Weather      *BoardWeather `json:"weather,omitempty"`
+	WeatherError string        `json:"weather_error,omitempty"`
 }
 
 type BoardRow struct {
@@ -114,6 +121,22 @@ func (b *Board) Normalize() error {
 		if b.QR, err = checkQRText(b.QR); err != nil {
 			return err
 		}
+	}
+	if b.Weather != nil {
+		if strings.TrimSpace(b.Sheet) != "" {
+			return errors.New("a board takes its rows from a table or from the weather, not both")
+		}
+		if err := b.Weather.normalize(); err != nil {
+			return err
+		}
+		// The forecast's licence asks for credit wherever it is shown.
+		if credit := i18n.T("Прогноза: ") + WeatherCredit; b.Footer == "" {
+			b.Footer = credit
+		} else if !strings.Contains(b.Footer, WeatherCredit) {
+			b.Footer += " · " + credit
+		}
+	} else {
+		b.WeatherError = ""
 	}
 	b.Sheet = strings.TrimSpace(b.Sheet)
 	if b.Sheet != "" {
@@ -239,7 +262,8 @@ func (b Board) Job(image, qr, out string) Job {
 	centred := func(l, r int) string { return fmt.Sprintf("(%d+%d-text_w)/2", l, r) }
 
 	if b.Footer != "" {
-		footerFS := max(12, min(h*4/100, fitWidth(utf8.RuneCountInString(b.Footer), right-left)))
+		// A small print on a narrow board stays small next to the rows.
+		footerFS := max(12, min(h*4/100, w*35/1000, fitWidth(utf8.RuneCountInString(b.Footer), right-left)))
 		files[boardFooterFile] = b.Footer
 		bottom -= footerFS
 		text(boardFooterFile, b.TextColor, footerFS, centred(left, right), strconv.Itoa(bottom))

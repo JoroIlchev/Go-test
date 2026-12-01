@@ -18,7 +18,14 @@ import (
 // checkBoard validates b for use at node. A board taking its rows from a
 // table reads them now, so a link that does not work is caught at once.
 func (s *Server) checkBoard(r *http.Request, node *store.Node, b *media.Board) string {
-	b.SheetError = ""
+	b.SheetError, b.WeatherError = "", ""
+	if b.Weather != nil && strings.TrimSpace(b.Sheet) == "" {
+		f, err := s.worker.FetchForecast(r.Context(), *b.Weather)
+		if err != nil {
+			return err.Error()
+		}
+		f.Apply(b)
+	}
 	if strings.TrimSpace(b.Sheet) != "" {
 		rows, err := s.worker.FetchSheet(r.Context(), b.Sheet, b.SheetHeader)
 		if err != nil {
@@ -111,6 +118,57 @@ func (s *Server) readSheet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"rows": rows})
+}
+
+// readWeather reads a forecast for the board editor's preview.
+func (s *Server) readWeather(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		NodeID  int64              `json:"node_id"`
+		Weather media.BoardWeather `json:"weather"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	node, err := s.store.Node(r.Context(), in.NodeID)
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	if !auth.Can(userFrom(r), node, auth.PermCreate) {
+		forbidden(w)
+		return
+	}
+	b := media.Board{Title: "x", Weather: &in.Weather}
+	if err := b.Normalize(); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	f, err := s.worker.FetchForecast(r.Context(), *b.Weather)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	f.Apply(&b)
+	writeJSON(w, http.StatusOK, map[string]any{"subtitle": b.Subtitle, "rows": b.Rows, "footer": b.Footer})
+}
+
+// searchPlaces finds places for weather boards by name.
+func (s *Server) searchPlaces(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" || len(q) > 200 {
+		writeErr(w, http.StatusBadRequest, "write a place to search for")
+		return
+	}
+	lang := userFrom(r).Lang
+	if lang == "" {
+		lang = "bg"
+	}
+	places, err := s.worker.SearchPlaces(r.Context(), q, lang)
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, places)
 }
 
 // qrImage draws a QR code for the editors' previews.

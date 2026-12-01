@@ -61,7 +61,7 @@ func TestFetchSheet(t *testing.T) {
 	defer srv.Close()
 	ctx := context.Background()
 
-	if _, err := FetchSheet(ctx, SafeSheetClient(), srv.URL, false); err == nil || !strings.Contains(err.Error(), "local address") {
+	if _, err := FetchSheet(ctx, SafeWebClient(), srv.URL, false); err == nil || !strings.Contains(err.Error(), "local address") {
 		t.Fatalf("the safe client reads the local machine: %v", err)
 	}
 	rows, err := FetchSheet(ctx, srv.Client(), srv.URL, false)

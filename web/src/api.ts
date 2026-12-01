@@ -155,12 +155,29 @@ export interface Board {
   sheet_header?: boolean;
   /** Why the table could not be read last time (the board keeps its last rows). */
   sheet_error?: string;
+  /** Makes the board a forecast: the subtitle and the rows are written from it. */
+  weather?: BoardWeather;
+  weather_error?: string;
   font: TextStyle["font"];
   background: string;
   image_id?: number;
   title_color: string;
   text_color: string;
   value_color: string;
+}
+
+export interface BoardWeather {
+  place: string;
+  lat: number;
+  lon: number;
+  days: number;
+}
+
+export interface Place {
+  name: string;
+  detail: string;
+  lat: number;
+  lon: number;
 }
 
 export interface BoardRow {
@@ -472,6 +489,12 @@ const messages: Record<string, string> = {
   "the table is not shared": "Таблицата не е споделена — в Google Sheets: Споделяне → „Всеки с линка“ → Читател",
   "the table is too big": "Таблицата е твърде голяма",
   "the table has no rows": "Таблицата няма редове",
+  "the forecast could not be read": "Прогнозата не може да се прочете",
+  "the forecast is empty": "Прогнозата е празна",
+  "the place search is not available": "Търсенето на места не е достъпно",
+  "write a place to search for": "Напишете място за търсене",
+  "choose a place for the forecast": "Изберете място за прогнозата",
+  "a board takes its rows from a table or from the weather, not both": "Таблото взима редовете от таблица или от прогнозата, не от двете",
   "interval must be 1..1440 minutes": "Интервалът е от 1 до 1440 минути",
   "give 1..48 check times": "Въведете от 1 до 48 часа за проверка",
   "spread must be 0..120 minutes": "Разпределението е от 0 до 120 минути",

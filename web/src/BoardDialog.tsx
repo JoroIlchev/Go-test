@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, errorText, serverText, type Board, type BoardRow, type Media, type NodeBrand } from "./api";
+import { api, errorText, serverText, type Board, type BoardRow, type BoardWeather, type Place, type Media, type NodeBrand } from "./api";
 import { FONTS } from "./SlideshowDialog";
 import { t } from "./i18n";
 
@@ -69,7 +69,7 @@ function layout(b: Board) {
   const fitWidth = (runes: number, width: number) => Math.floor(width / (0.58 * Math.max(runes, 1)));
   let footer: { y: number; fs: number } | undefined;
   if (b.footer?.trim()) {
-    const fs = Math.max(12, Math.min(Math.floor((h * 4) / 100), fitWidth(len(b.footer), right - left)));
+    const fs = Math.max(12, Math.min(Math.floor((h * 4) / 100), Math.floor((w * 35) / 1000), fitWidth(len(b.footer), right - left)));
     bottom -= fs;
     footer = { y: bottom, fs };
     bottom -= Math.floor(fs / 2);
@@ -169,8 +169,12 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
   const [loaded, setLoaded] = useState(!edit);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [fromSheet, setFromSheet] = useState(false);
+  // Where the rows come from: typed here, a table, or the weather forecast.
+  const [src, setSrc] = useState<"rows" | "sheet" | "weather">("rows");
+  const fromSheet = src === "sheet";
   const [sheetMsg, setSheetMsg] = useState("");
+  const [query, setQuery] = useState("");
+  const [places, setPlaces] = useState<Place[]>([]);
   const [reading, setReading] = useState(false);
   const set = (p: Partial<Board>) => setB((cur) => ({ ...cur, ...p }));
 
@@ -185,7 +189,8 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
     if (edit) {
       api<{ name: string; board: Board }>("GET", `/api/media/${edit.id}/board`).then((r) => {
         setB({ ...r.board, footer: r.board.footer ?? "", subtitle: r.board.subtitle ?? "", qr: r.board.qr ?? "" });
-        setFromSheet(!!r.board.sheet);
+        setSrc(r.board.weather ? "weather" : r.board.sheet ? "sheet" : "rows");
+        if (r.board.weather_error) setSheetMsg(t("Последното четене не успя: {error}. Екраните показват последната прочетена прогноза.", { error: serverText(r.board.weather_error) }));
         if (r.board.sheet_error) setSheetMsg(t("Последното четене не успя: {error}. Екраните показват последните прочетени редове.", { error: serverText(r.board.sheet_error) }));
         setCustom(!SIZES.some(([v]) => v === `${r.board.w}x${r.board.h}`));
         setLoaded(true);
@@ -204,7 +209,7 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
   const move = (i: number, to: number) => { const n = [...rows]; [n[i], n[to]] = [n[to], n[i]]; set({ rows: n }); };
   const sizeKey = custom ? "custom" : `${b.w}x${b.h}`;
   const bg = b.image_id ? library.find((m) => m.id === b.image_id) : undefined;
-  const empty = fromSheet ? !b.sheet?.trim() : !b.title.trim() && !rows.some((x) => x.name.trim() || x.value?.trim());
+  const empty = src === "weather" ? !b.weather : fromSheet ? !b.sheet?.trim() : !b.title.trim() && !rows.some((x) => x.name.trim() || x.value?.trim());
 
   /** Reads the table now so the preview shows its rows. */
   async function readSheet() {
@@ -221,12 +226,43 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
     }
   }
 
+  async function searchPlaces() {
+    setReading(true);
+    setSheetMsg("");
+    try {
+      const found = await api<Place[]>("GET", `/api/places?q=${encodeURIComponent(query.trim())}`);
+      setPlaces(found);
+      if (!found.length) setSheetMsg(t("Няма намерени места"));
+    } catch (e) {
+      setSheetMsg(errorText(e));
+    } finally {
+      setReading(false);
+    }
+  }
+
+  /** Reads the forecast for wb so the preview shows it. */
+  async function readWeather(wb: BoardWeather, newPlace: boolean) {
+    setReading(true);
+    setSheetMsg("");
+    try {
+      const r = await api<{ subtitle: string; rows: BoardRow[]; footer: string }>("POST", "/api/media/weather", { node_id: nodeId, weather: wb });
+      setB((cur) => ({ ...cur, weather: wb, subtitle: r.subtitle, rows: r.rows, footer: r.footer,
+        title: newPlace ? t("Времето в {place}", { place: wb.place }) : cur.title }));
+      setPlaces([]);
+    } catch (e) {
+      setSheetMsg(errorText(e));
+    } finally {
+      setReading(false);
+    }
+  }
+
   async function submit() {
     setBusy(true);
     setError("");
     try {
       const board = { ...b, rows: rows.filter((x) => x.name.trim() || x.value?.trim()), qr: b.qr?.trim() || undefined,
-        sheet: fromSheet ? b.sheet?.trim() : undefined, sheet_header: fromSheet && b.sheet_header, sheet_error: undefined };
+        sheet: fromSheet ? b.sheet?.trim() : undefined, sheet_header: fromSheet && b.sheet_header, sheet_error: undefined,
+        weather: src === "weather" ? b.weather : undefined, weather_error: undefined };
       const m = edit
         ? await api<Media>("PUT", `/api/media/${edit.id}/board`, { board })
         : await api<Media>("POST", "/api/media/board", { node_id: nodeId, name: name.trim() || b.title.trim(), board });
@@ -263,13 +299,47 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
                 </>
               )}
               <label>{t("Заглавие")}<input value={b.title} maxLength={80} onChange={(e) => set({ title: e.target.value })} /></label>
-              <label>{t("Подзаглавие (по желание)")}<input value={b.subtitle ?? ""} maxLength={160} onChange={(e) => set({ subtitle: e.target.value })} /></label>
+              {src !== "weather" && <label>{t("Подзаглавие (по желание)")}<input value={b.subtitle ?? ""} maxLength={160} onChange={(e) => set({ subtitle: e.target.value })} /></label>}
               <h4>{t("Редове")}</h4>
               <div className="inline-form">
-                <label className="radio"><input type="radio" checked={!fromSheet} onChange={() => setFromSheet(false)} /> {t("Пиша ги тук")}</label>
+                <label className="radio"><input type="radio" checked={src === "rows"} onChange={() => { setSrc("rows"); setSheetMsg(""); }} /> {t("Пиша ги тук")}</label>
                 <label className="radio"><input type="radio" checked={fromSheet}
-                  onChange={() => { setFromSheet(true); if (b.sheet_header === undefined) set({ sheet_header: true }); }} /> {t("От Google Таблица")}</label>
+                  onChange={() => { setSrc("sheet"); setSheetMsg(""); if (b.sheet_header === undefined) set({ sheet_header: true }); }} /> {t("От Google Таблица")}</label>
+                <label className="radio"><input type="radio" checked={src === "weather"} onChange={() => { setSrc("weather"); setSheetMsg(""); }} /> {t("Прогноза за времето")}</label>
               </div>
+              {src === "weather" && (
+                <div className="board-sheet">
+                  {b.weather && (
+                    <div className="inline-form">
+                      <span>📍 <strong>{b.weather.place}</strong></span>
+                      <label className="radio">{t("Дни напред")}
+                        <select value={b.weather.days} onChange={(e) => readWeather({ ...b.weather!, days: Number(e.target.value) }, false)}>
+                          {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+                        </select>
+                      </label>
+                    </div>
+                  )}
+                  <form className="inline-form" onSubmit={(e) => { e.preventDefault(); if (query.trim()) searchPlaces(); }}>
+                    <input value={query} maxLength={200} placeholder={b.weather ? t("Друго място…") : t("Град или село, напр. „Банско“")}
+                      onChange={(e) => setQuery(e.target.value)} />
+                    <button className="ghost" type="submit" disabled={reading || !query.trim()}>{reading ? t("Търсене…") : t("Търси")}</button>
+                  </form>
+                  {places.length > 0 && (
+                    <ul className="place-list">
+                      {places.map((p, i) => (
+                        <li key={i}><button className="ghost" type="button" disabled={reading}
+                          onClick={() => readWeather({ place: p.name, lat: p.lat, lon: p.lon, days: b.weather?.days ?? 3 }, true)}>
+                          <strong>{p.name}</strong> <span className="muted small">{p.detail}</span>
+                        </button></li>
+                      ))}
+                    </ul>
+                  )}
+                  {sheetMsg && <span className="small">{sheetMsg}</span>}
+                  <p className="muted small">
+                    {t("Подзаглавието показва времето сега, редовете — следващите дни. Хъбът обновява прогнозата на всеки 30 минути. Източник: MET Norway, посочен най-отдолу.")}
+                  </p>
+                </div>
+              )}
               {fromSheet && (
                 <div className="board-sheet">
                   <label>{t("Линк към таблицата")}
@@ -289,7 +359,7 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
                   </p>
                 </div>
               )}
-              {!fromSheet && <ol className="board-rows">
+              {src === "rows" && <ol className="board-rows">
                 {rows.map((row, i) => (
                   <li key={i}>
                     <input value={row.name} maxLength={60} placeholder={t("Текст (напр. „Кафе“ или „07:00“)")} onChange={(e) => setRow(i, { name: e.target.value })} />
@@ -303,7 +373,7 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
                   </li>
                 ))}
               </ol>}
-              {!fromSheet && rows.length < MAX_ROWS && <button className="ghost" type="button" onClick={() => set({ rows: [...rows, { name: "", value: "" }] })}>+ {t("Ред")}</button>}
+              {src === "rows" && rows.length < MAX_ROWS && <button className="ghost" type="button" onClick={() => set({ rows: [...rows, { name: "", value: "" }] })}>+ {t("Ред")}</button>}
               <label>{t("Бележка отдолу (по желание)")}<input value={b.footer ?? ""} maxLength={160} onChange={(e) => set({ footer: e.target.value })} /></label>
               <label>{t("QR код (по желание): адрес, телефон или Wi-Fi")}
                 <input value={b.qr ?? ""} maxLength={300} placeholder="https://…" onChange={(e) => set({ qr: e.target.value })} />

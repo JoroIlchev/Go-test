@@ -123,10 +123,10 @@ func ParseSheetRows(r io.Reader, header bool) ([]BoardRow, error) {
 	return rows, nil
 }
 
-// SafeSheetClient reads tables from the internet only: it refuses to
-// connect to the hub's own machine or the local network, so a link cannot
-// be used to look inside it.
-func SafeSheetClient() *http.Client {
+// SafeWebClient reads tables and forecasts from the internet only: it
+// refuses to connect to the hub's own machine or the local network, so a
+// link cannot be used to look inside it.
+func SafeWebClient() *http.Client {
 	checked := &net.Dialer{Timeout: 10 * time.Second, Control: func(network, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
