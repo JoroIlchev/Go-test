@@ -243,7 +243,7 @@ func (s *Server) writeCampaign(w http.ResponseWriter, r *http.Request, u *store.
 		d.Versions = append(d.Versions, s.toVersionDTO(r, v, names))
 	}
 	if sum.Live != nil {
-		ids, err := s.targetDevices(r, sum.Live.Spec.Targets)
+		ids, err := s.targetDevices(r, sum.Live.Spec)
 		if err != nil {
 			s.fail(w, err)
 			return
@@ -268,10 +268,23 @@ func (s *Server) writeCampaign(w http.ResponseWriter, r *http.Request, u *store.
 }
 
 // targetDevices lists active devices under any of the target nodes.
-func (s *Server) targetDevices(r *http.Request, targets []int64) ([]int64, error) {
+func (s *Server) targetDevices(r *http.Request, spec campaign.Spec) ([]int64, error) {
 	seen := map[int64]bool{}
 	var ids []int64
-	for _, t := range targets {
+	for _, id := range spec.Devices {
+		d, err := s.store.Device(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if d.Status == "active" && !seen[d.ID] {
+			seen[d.ID] = true
+			ids = append(ids, d.ID)
+		}
+	}
+	for _, t := range spec.Targets {
 		n, err := s.store.Node(r.Context(), t)
 		if errors.Is(err, store.ErrNotFound) {
 			continue
@@ -319,6 +332,22 @@ func (s *Server) checkSpec(r *http.Request, spec campaign.Spec, owner *store.Nod
 	nodeOf := s.nodeLookup(r)
 	for _, t := range spec.Targets {
 		n := nodeOf(t)
+		if n == nil || n.House || (!owner.House && !n.IsUnder(owner)) {
+			return "targets must be within the campaign's node"
+		}
+	}
+	for _, id := range spec.Devices {
+		d, err := s.store.Device(r.Context(), id)
+		if errors.Is(err, store.ErrNotFound) {
+			return "targets must be within the campaign's node"
+		}
+		if err != nil {
+			return "internal error"
+		}
+		var n *store.Node
+		if d.NodeID.Valid {
+			n = nodeOf(d.NodeID.Int64)
+		}
 		if n == nil || n.House || (!owner.House && !n.IsUnder(owner)) {
 			return "targets must be within the campaign's node"
 		}

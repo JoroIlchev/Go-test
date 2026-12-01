@@ -52,7 +52,7 @@ func (s *Server) exportCampaign(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	spec.Targets = []int64{} // node ids mean nothing on another hub
+	spec.Targets, spec.Devices = []int64{}, nil // node and device ids mean nothing on another hub
 	all, err := s.store.MediaByIDs(r.Context(), spec.MediaIDs())
 	if err != nil {
 		s.fail(w, err)
@@ -212,7 +212,7 @@ func (s *Server) importCampaign(w http.ResponseWriter, r *http.Request) {
 		}
 		z.Items = zoneItems
 	}
-	spec.Targets = []int64{n.ID}
+	spec.Targets, spec.Devices = []int64{n.ID}, nil
 	if n.House {
 		spec.Targets = []int64{}
 		if spec.PerDay == 0 {

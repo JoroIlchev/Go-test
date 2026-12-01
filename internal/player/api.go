@@ -180,7 +180,7 @@ func (h *Handler) manifest(ctx context.Context, r *http.Request, d *store.Device
 		return nil, err
 	}
 	m.Site = site.Name
-	playables, media, labelOf, err := h.live(ctx, site)
+	playables, media, labelOf, err := h.live(ctx, site, d.ID)
 	if err != nil {
 		return nil, err
 	}

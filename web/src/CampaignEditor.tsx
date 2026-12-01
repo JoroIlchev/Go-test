@@ -421,6 +421,13 @@ function Schedule({ spec, owner, idx, editable, onChange }: {
   const setWindow = (i: number, p: Partial<TimeWindow>) => setWindows(windows.map((w, j) => (j === i ? { ...w, ...p } : w)));
   const toggleTarget = (id: number) =>
     onChange({ targets: spec.targets.includes(id) ? spec.targets.filter((t) => t !== id) : [...spec.targets, id] });
+  const picked = spec.devices ?? [];
+  const toggleDevice = (id: number) => {
+    const next = picked.includes(id) ? picked.filter((d) => d !== id) : [...picked, id];
+    onChange({ devices: next.length ? next : undefined });
+  };
+  // A checked node covers its screens; they show as checked and fixed.
+  const covered = (n: TreeNode) => idx.chain(n).some((x) => spec.targets.includes(x.id));
 
   return (
     <div className="card">
@@ -430,12 +437,23 @@ function Schedule({ spec, owner, idx, editable, onChange }: {
           <legend>{t("Излъчва се в")}</legend>
           {nodes.length === 0 && <p className="muted small">{t("{n} звена", { n: spec.targets.length })}</p>}
           {nodes.map(({ node, depth }) => (
-            <label key={node.id} className="check" style={{ paddingLeft: depth * 18 }}>
-              <input type="checkbox" disabled={!editable} checked={spec.targets.includes(node.id)} onChange={() => toggleTarget(node.id)} />
-              {node.name} <span className="muted small">{t("{n} устр.", { n: idx.devicesUnder(node).length })}</span>
-            </label>
+            <div key={node.id}>
+              <label className="check" style={{ paddingLeft: depth * 18 }}>
+                <input type="checkbox" disabled={!editable} checked={spec.targets.includes(node.id)} onChange={() => toggleTarget(node.id)} />
+                {node.name} <span className="muted small">{t("{n} устр.", { n: idx.devicesUnder(node).length })}</span>
+              </label>
+              {node.kind === "site" && idx.devicesUnder(node).filter((d) => d.status === "active").map((d) => {
+                const viaNode = covered(node);
+                return (
+                  <label key={`d${d.id}`} className="check small" style={{ paddingLeft: (depth + 1) * 18 }}>
+                    <input type="checkbox" disabled={!editable || viaNode} checked={viaNode || picked.includes(d.id)} onChange={() => toggleDevice(d.id)} />
+                    📺 {d.name}
+                  </label>
+                );
+              })}
+            </div>
           ))}
-          <p className="muted small">{t("Отметнато звено включва и всичко под него, също и бъдещи устройства.")}</p>
+          <p className="muted small">{t("Отметнато звено включва и всичко под него, също и бъдещи устройства. Отметнат телевизор получава кампанията само той — например часовник само на входа.")}</p>
         </fieldset>
 
         <fieldset>

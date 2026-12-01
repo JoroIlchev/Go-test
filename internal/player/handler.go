@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -137,7 +138,7 @@ func (h *Handler) serveIndex(w http.ResponseWriter, r *http.Request, d *store.De
 			return
 		}
 		refresh = policy.RefreshSec(now, h.cfg.Loc, d.ID)
-		body, versions, labels, err := h.campaignIndex(r.Context(), site, uint64(d.ID), now, refresh, requestBase(r, h.cfg.PublicURL))
+		body, versions, labels, err := h.campaignIndex(r.Context(), site, d.ID, now, refresh, requestBase(r, h.cfg.PublicURL))
 		if err != nil {
 			h.fail(w, err)
 			return
@@ -224,11 +225,12 @@ func (h *Handler) pairPage(w http.ResponseWriter, r *http.Request) {
 	serveVersioned(w, r, "text/html; charset=utf-8", buf.Bytes())
 }
 
-// campaignIndex builds the SMIL for every live campaign targeting the device's
-// site or one of its ancestors.
+// campaignIndex builds the SMIL for every live campaign targeting the device,
+// its site or one of the site's ancestors.
 // labels name the included versions ("Обедно меню v2") for the log.
-func (h *Handler) campaignIndex(ctx context.Context, site *store.Node, seed uint64, now time.Time, refresh int, base string) (body []byte, included []int64, labels []string, err error) {
-	playables, media, labelOf, err := h.live(ctx, site)
+func (h *Handler) campaignIndex(ctx context.Context, site *store.Node, device int64, now time.Time, refresh int, base string) (body []byte, included []int64, labels []string, err error) {
+	seed := uint64(device)
+	playables, media, labelOf, err := h.live(ctx, site, device)
 	if err != nil || len(playables) == 0 {
 		return nil, nil, nil, err
 	}
@@ -247,7 +249,7 @@ func (h *Handler) campaignIndex(ctx context.Context, site *store.Node, seed uint
 
 // live resolves the live campaign versions targeting the site or one of its
 // ancestors, the media they use and a label per version for the log.
-func (h *Handler) live(ctx context.Context, site *store.Node) ([]campaign.Playable, map[int64]*store.Media, map[int64]string, error) {
+func (h *Handler) live(ctx context.Context, site *store.Node, device int64) ([]campaign.Playable, map[int64]*store.Media, map[int64]string, error) {
 	onPath := map[int64]bool{}
 	for _, id := range site.AncestorIDs() {
 		onPath[id] = true
@@ -269,7 +271,7 @@ func (h *Handler) live(ctx context.Context, site *store.Node) ([]campaign.Playab
 			h.log.Warn("Повредена кампания, пропуска се", "версия", v.ID, "грешка", err)
 			continue
 		}
-		targeted := false
+		targeted := slices.Contains(spec.Devices, device)
 		for _, t := range spec.Targets {
 			if onPath[t] {
 				targeted = true

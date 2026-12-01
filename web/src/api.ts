@@ -196,6 +196,8 @@ export interface CampaignSpec {
   audio_id?: number;
   fit: "meet" | "fill" | "slice";
   targets: number[];
+  /** Single screens the campaign also plays on, besides the targets' screens. */
+  devices?: number[];
   start: string;
   end: string;
   days: number[] | null;

@@ -190,4 +190,5 @@ export const campaigns: Record<string, string> = {
   "И датата под часа": "And the date under the time",
   "Още часове": "More hours",
   "Например закуска 07:00–10:00 и вечеря 18:00–22:00. Часовете може да минават след полунощ.": "For example breakfast 07:00–10:00 and dinner 18:00–22:00. Hours may run past midnight.",
+  "Отметнато звено включва и всичко под него, също и бъдещи устройства. Отметнат телевизор получава кампанията само той — например часовник само на входа.": "A checked unit includes everything below it, future devices too. A checked screen gets the campaign on its own — a clock only at the entrance, say.",
 };

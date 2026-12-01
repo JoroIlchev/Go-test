@@ -12,13 +12,16 @@ import (
 
 // Spec is a campaign's content and schedule. Drafts and versions store it as JSON.
 type Spec struct {
-	Items    []Item  `json:"items"`
-	AudioID  int64   `json:"audio_id,omitempty"`
-	Fit      string  `json:"fit"`     // meet (whole picture, black bars) | fill (stretch) | slice (crop)
-	Targets  []int64 `json:"targets"` // nodes the campaign plays on (and everything below them)
-	Start    string  `json:"start"`   // "2006-01-02T15:04" local time; empty = immediately
-	End      string  `json:"end"`     // empty = no end
-	Days     []int   `json:"days"`    // ISO weekdays; empty = every day
+	Items   []Item  `json:"items"`
+	AudioID int64   `json:"audio_id,omitempty"`
+	Fit     string  `json:"fit"`     // meet (whole picture, black bars) | fill (stretch) | slice (crop)
+	Targets []int64 `json:"targets"` // nodes the campaign plays on (and everything below them)
+	// Devices are single screens the campaign also plays on, for when only
+	// some of a site's screens should show it.
+	Devices  []int64 `json:"devices,omitempty"`
+	Start    string  `json:"start"` // "2006-01-02T15:04" local time; empty = immediately
+	End      string  `json:"end"`   // empty = no end
+	Days     []int   `json:"days"`  // ISO weekdays; empty = every day
 	TimeFrom string  `json:"time_from"`
 	TimeTo   string  `json:"time_to"`
 	// Times are further daily windows besides TimeFrom-TimeTo.
@@ -219,7 +222,7 @@ func (s Spec) ValidatePublish(loc *time.Location) error {
 	if len(s.Items) == 0 {
 		return fmt.Errorf("the playlist is empty")
 	}
-	if len(s.Targets) == 0 {
+	if len(s.Targets) == 0 && len(s.Devices) == 0 {
 		return fmt.Errorf("choose where the campaign plays")
 	}
 	if s.Zone != nil && len(s.Zone.Items) == 0 {
