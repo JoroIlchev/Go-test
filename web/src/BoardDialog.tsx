@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, errorText, type Board, type BoardRow, type Media, type NodeBrand } from "./api";
+import { api, errorText, serverText, type Board, type BoardRow, type Media, type NodeBrand } from "./api";
 import { FONTS } from "./SlideshowDialog";
 import { t } from "./i18n";
 
@@ -169,6 +169,9 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
   const [loaded, setLoaded] = useState(!edit);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [fromSheet, setFromSheet] = useState(false);
+  const [sheetMsg, setSheetMsg] = useState("");
+  const [reading, setReading] = useState(false);
   const set = (p: Partial<Board>) => setB((cur) => ({ ...cur, ...p }));
 
   useEffect(() => {
@@ -182,6 +185,8 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
     if (edit) {
       api<{ name: string; board: Board }>("GET", `/api/media/${edit.id}/board`).then((r) => {
         setB({ ...r.board, footer: r.board.footer ?? "", subtitle: r.board.subtitle ?? "", qr: r.board.qr ?? "" });
+        setFromSheet(!!r.board.sheet);
+        if (r.board.sheet_error) setSheetMsg(t("Последното четене не успя: {error}. Екраните показват последните прочетени редове.", { error: serverText(r.board.sheet_error) }));
         setCustom(!SIZES.some(([v]) => v === `${r.board.w}x${r.board.h}`));
         setLoaded(true);
       }).catch((e) => setError(errorText(e)));
@@ -199,13 +204,29 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
   const move = (i: number, to: number) => { const n = [...rows]; [n[i], n[to]] = [n[to], n[i]]; set({ rows: n }); };
   const sizeKey = custom ? "custom" : `${b.w}x${b.h}`;
   const bg = b.image_id ? library.find((m) => m.id === b.image_id) : undefined;
-  const empty = !b.title.trim() && !rows.some((x) => x.name.trim() || x.value?.trim());
+  const empty = fromSheet ? !b.sheet?.trim() : !b.title.trim() && !rows.some((x) => x.name.trim() || x.value?.trim());
+
+  /** Reads the table now so the preview shows its rows. */
+  async function readSheet() {
+    setReading(true);
+    setSheetMsg("");
+    try {
+      const r = await api<{ rows: BoardRow[] }>("POST", "/api/media/sheet", { node_id: nodeId, sheet: b.sheet, header: !!b.sheet_header });
+      set({ rows: r.rows });
+      setSheetMsg(t("Прочетени редове: {n}", { n: r.rows.length }));
+    } catch (e) {
+      setSheetMsg(errorText(e));
+    } finally {
+      setReading(false);
+    }
+  }
 
   async function submit() {
     setBusy(true);
     setError("");
     try {
-      const board = { ...b, rows: rows.filter((x) => x.name.trim() || x.value?.trim()), qr: b.qr?.trim() || undefined };
+      const board = { ...b, rows: rows.filter((x) => x.name.trim() || x.value?.trim()), qr: b.qr?.trim() || undefined,
+        sheet: fromSheet ? b.sheet?.trim() : undefined, sheet_header: fromSheet && b.sheet_header, sheet_error: undefined };
       const m = edit
         ? await api<Media>("PUT", `/api/media/${edit.id}/board`, { board })
         : await api<Media>("POST", "/api/media/board", { node_id: nodeId, name: name.trim() || b.title.trim(), board });
@@ -244,7 +265,31 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
               <label>{t("Заглавие")}<input value={b.title} maxLength={80} onChange={(e) => set({ title: e.target.value })} /></label>
               <label>{t("Подзаглавие (по желание)")}<input value={b.subtitle ?? ""} maxLength={160} onChange={(e) => set({ subtitle: e.target.value })} /></label>
               <h4>{t("Редове")}</h4>
-              <ol className="board-rows">
+              <div className="inline-form">
+                <label className="radio"><input type="radio" checked={!fromSheet} onChange={() => setFromSheet(false)} /> {t("Пиша ги тук")}</label>
+                <label className="radio"><input type="radio" checked={fromSheet}
+                  onChange={() => { setFromSheet(true); if (b.sheet_header === undefined) set({ sheet_header: true }); }} /> {t("От Google Таблица")}</label>
+              </div>
+              {fromSheet && (
+                <div className="board-sheet">
+                  <label>{t("Линк към таблицата")}
+                    <input value={b.sheet ?? ""} maxLength={1000} placeholder="https://docs.google.com/spreadsheets/d/…"
+                      onChange={(e) => set({ sheet: e.target.value })} />
+                  </label>
+                  <label className="check"><input type="checkbox" checked={!!b.sheet_header} onChange={(e) => set({ sheet_header: e.target.checked })} />
+                    {" "}{t("Първият ред е с имената на колоните")}</label>
+                  <div className="inline-form">
+                    <button className="ghost" type="button" disabled={reading || !b.sheet?.trim()} onClick={readSheet}>
+                      {reading ? t("Четене…") : t("Прочети таблицата")}
+                    </button>
+                    {sheetMsg && <span className="small">{sheetMsg}</span>}
+                  </div>
+                  <p className="muted small">
+                    {t("Колона A е текстът, колона B — вдясно (цена, час). В Google Sheets: Споделяне → „Всеки с линка“ → Читател, после копирайте линка от адресната лента. Хъбът проверява таблицата на всеки 5 минути и обновява екраните сам.")}
+                  </p>
+                </div>
+              )}
+              {!fromSheet && <ol className="board-rows">
                 {rows.map((row, i) => (
                   <li key={i}>
                     <input value={row.name} maxLength={60} placeholder={t("Текст (напр. „Кафе“ или „07:00“)")} onChange={(e) => setRow(i, { name: e.target.value })} />
@@ -257,8 +302,8 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
                     </span>
                   </li>
                 ))}
-              </ol>
-              {rows.length < MAX_ROWS && <button className="ghost" type="button" onClick={() => set({ rows: [...rows, { name: "", value: "" }] })}>+ {t("Ред")}</button>}
+              </ol>}
+              {!fromSheet && rows.length < MAX_ROWS && <button className="ghost" type="button" onClick={() => set({ rows: [...rows, { name: "", value: "" }] })}>+ {t("Ред")}</button>}
               <label>{t("Бележка отдолу (по желание)")}<input value={b.footer ?? ""} maxLength={160} onChange={(e) => set({ footer: e.target.value })} /></label>
               <label>{t("QR код (по желание): адрес, телефон или Wi-Fi")}
                 <input value={b.qr ?? ""} maxLength={300} placeholder="https://…" onChange={(e) => set({ qr: e.target.value })} />

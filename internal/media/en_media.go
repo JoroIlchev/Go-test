@@ -46,6 +46,8 @@ func init() {
 		"таблото не можа да се направи: %w":                                     "the board could not be made: %w",
 		"{дни}":              "{days}",
 		"Таблото е обновено": "Board updated",
+		"Таблата с таблици не се заредиха":                    "Could not load the boards that read a sheet",
+		"Таблото не се обнови от таблицата":                   "Could not update the board from its sheet",
 		"Таблата с отброяване не се заредиха":                 "Could not load the countdown boards",
 		"Таблото с отброяване не се обнови":                   "A countdown board was not updated",
 		"повторението на видеото не успя: %w":                 "repeating the video failed: %w",

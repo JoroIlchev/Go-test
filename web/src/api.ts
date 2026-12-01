@@ -150,6 +150,11 @@ export interface Board {
   qr?: string;
   /** A date (YYYY-MM-DD); {дни} / {days} in the texts become the days left. */
   count_to?: string;
+  /** A Google Sheet or CSV link the rows come from; rows then hold the last rows read. */
+  sheet?: string;
+  sheet_header?: boolean;
+  /** Why the table could not be read last time (the board keeps its last rows). */
+  sheet_error?: string;
   font: TextStyle["font"];
   background: string;
   image_id?: number;
@@ -458,6 +463,15 @@ const messages: Record<string, string> = {
   "unknown media": "Файлът не е намерен",
   "text may be at most 300 characters": "Текстът може да е най-много 300 знака",
   "font not available on the server": "Шрифтът липсва на сървъра",
+  "write a title or at least one row": "Напишете заглавие или поне един ред",
+  "the board is still being drawn": "Таблото още се рисува",
+  "invalid table link": "Невалиден линк към таблица",
+  "the table is not CSV": "Линкът не води до таблица",
+  "the table link points to a local address": "Линкът сочи към локален адрес — хъбът чете само таблици от интернет",
+  "the table could not be opened": "Таблицата не може да се отвори",
+  "the table is not shared": "Таблицата не е споделена — в Google Sheets: Споделяне → „Всеки с линка“ → Читател",
+  "the table is too big": "Таблицата е твърде голяма",
+  "the table has no rows": "Таблицата няма редове",
   "interval must be 1..1440 minutes": "Интервалът е от 1 до 1440 минути",
   "give 1..48 check times": "Въведете от 1 до 48 часа за проверка",
   "spread must be 0..120 minutes": "Разпределението е от 0 до 120 минути",
@@ -539,9 +553,17 @@ export interface TextStyle {
   box: "none" | "dark" | "light";
 }
 
+/** A message the hub answered with, in the user's language. */
+export function serverText(msg: string): string {
+  if (messages[msg]) return t(messages[msg]);
+  const n = /^the table answered (\d+)$/.exec(msg);
+  if (n) return t("Таблицата отговори с грешка {code}", { code: n[1] });
+  return t(msg);
+}
+
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) {
-    if (messages[e.message]) return t(messages[e.message]);
+    if (messages[e.message] || e.message.startsWith("the table answered")) return serverText(e.message);
     const m = /^media "(.+)" is not (ready yet|available here)$/.exec(e.message);
     if (m) return m[2] === "ready yet" ? t("„{name}“ още се обработва", { name: m[1] }) : t("„{name}“ не е достъпен за това звено", { name: m[1] });
     return t(e.message);

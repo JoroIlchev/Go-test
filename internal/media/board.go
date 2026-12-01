@@ -32,6 +32,12 @@ type Board struct {
 	// CountTo is a date (2006-01-02); {дни} or {days} in the texts becomes
 	// the days left until it, and the hub draws the board again every night.
 	CountTo string `json:"count_to,omitempty"`
+	// Sheet is a table link the rows come from (see FetchSheet); Rows then
+	// hold the last rows read, so the board stays as it was while the table
+	// cannot be opened, and SheetError says why.
+	Sheet       string `json:"sheet,omitempty"`
+	SheetHeader bool   `json:"sheet_header,omitempty"` // the table's first row holds column names
+	SheetError  string `json:"sheet_error,omitempty"`
 }
 
 type BoardRow struct {
@@ -94,6 +100,9 @@ func (b *Board) Normalize() error {
 		return fmt.Errorf("at most %d rows", maxBoardRows)
 	}
 	if b.Title == "" && b.Subtitle == "" && len(b.Rows) == 0 {
+		if strings.TrimSpace(b.Sheet) != "" {
+			return errors.New("the table has no rows")
+		}
 		return errors.New("write a title or at least one row")
 	}
 	if utf8.RuneCountInString(b.Title) > maxBoardTitle || utf8.RuneCountInString(b.Subtitle) > maxBoardFooter ||
@@ -105,6 +114,14 @@ func (b *Board) Normalize() error {
 		if b.QR, err = checkQRText(b.QR); err != nil {
 			return err
 		}
+	}
+	b.Sheet = strings.TrimSpace(b.Sheet)
+	if b.Sheet != "" {
+		if _, err := SheetCSVURL(b.Sheet); err != nil {
+			return err
+		}
+	} else {
+		b.SheetHeader, b.SheetError = false, ""
 	}
 	if b.CountTo != "" {
 		if _, err := time.Parse(countLayout, b.CountTo); err != nil {

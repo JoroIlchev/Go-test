@@ -15,8 +15,17 @@ import (
 // hours, timetables). Editing one draws it again in place: campaigns that
 // show it get the new picture without being published again.
 
-// checkBoard validates b for use at node.
+// checkBoard validates b for use at node. A board taking its rows from a
+// table reads them now, so a link that does not work is caught at once.
 func (s *Server) checkBoard(r *http.Request, node *store.Node, b *media.Board) string {
+	b.SheetError = ""
+	if strings.TrimSpace(b.Sheet) != "" {
+		rows, err := s.worker.FetchSheet(r.Context(), b.Sheet, b.SheetHeader)
+		if err != nil {
+			return err.Error()
+		}
+		b.Rows = rows
+	}
 	if err := b.Normalize(); err != nil {
 		return err.Error()
 	}
@@ -75,6 +84,33 @@ func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 	s.worker.Enqueue(m.ID)
 	s.audit(r, "media.board", node.ID, name)
 	writeJSON(w, http.StatusAccepted, s.toMediaDTO(u, m, s.nodeLookup(r)))
+}
+
+// readSheet reads a table's rows for the board editor's preview.
+func (s *Server) readSheet(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		NodeID int64  `json:"node_id"`
+		Sheet  string `json:"sheet"`
+		Header bool   `json:"header"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	node, err := s.store.Node(r.Context(), in.NodeID)
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	if !auth.Can(userFrom(r), node, auth.PermCreate) {
+		forbidden(w)
+		return
+	}
+	rows, err := s.worker.FetchSheet(r.Context(), in.Sheet, in.Header)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rows": rows})
 }
 
 // qrImage draws a QR code for the editors' previews.
@@ -143,13 +179,7 @@ func (s *Server) updateBoard(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "the board is still being drawn")
 		return
 	}
-	old := m.Recipe
-	if err := s.store.SetMediaRecipe(r.Context(), m.ID, in.Board.JSON()); err != nil {
-		s.fail(w, err)
-		return
-	}
-	if err := s.worker.RerenderBoard(r.Context(), m.ID); err != nil {
-		s.store.SetMediaRecipe(r.Context(), m.ID, old)
+	if err := s.worker.EditBoard(r.Context(), m.ID, in.Board.JSON()); err != nil {
 		s.log.Warn("Таблото не можа да се обнови", "табло", m.Name, "грешка", err)
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return

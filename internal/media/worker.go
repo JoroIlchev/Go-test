@@ -8,11 +8,14 @@ import (
 	"io"
 	"log/slog"
 	"marquee/internal/i18n"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"marquee/internal/store"
@@ -29,11 +32,13 @@ type Worker struct {
 	queue   chan int64
 	options func(context.Context) Options
 	loc     *time.Location // for countdown boards; nil = the machine's zone
+	sheets  *http.Client   // reads the tables boards take their rows from
+	boardMu sync.Mutex     // one board recipe change at a time
 }
 
 func NewWorker(st *store.Store, storage *Storage, tools Tools, log *slog.Logger) *Worker {
 	return &Worker{store: st, storage: storage, tools: tools, log: log, queue: make(chan int64, 10000),
-		options: func(context.Context) Options { return DefaultOptions() }}
+		options: func(context.Context) Options { return DefaultOptions() }, sheets: SafeSheetClient()}
 }
 
 func (w *Worker) Tools() Tools { return w.tools }
@@ -461,6 +466,12 @@ func (w *Worker) RenderNow(ctx context.Context, id int64) error {
 // RerenderBoard draws a board again after its recipe changed, in place: the
 // item keeps its id, so every campaign showing it gets the new picture.
 func (w *Worker) RerenderBoard(ctx context.Context, id int64) error {
+	w.boardMu.Lock()
+	defer w.boardMu.Unlock()
+	return w.rerenderBoard(ctx, id)
+}
+
+func (w *Worker) rerenderBoard(ctx context.Context, id int64) error {
 	if w.tools.FFmpeg == "" {
 		return errors.New(i18n.T("ffmpeg не е наличен на сървъра"))
 	}
@@ -477,6 +488,121 @@ func (w *Worker) RerenderBoard(ctx context.Context, id int64) error {
 		w.log.Info("Таблото е обновено", "табло", m.Name)
 	}
 	return nil
+}
+
+// EditBoard gives a board a new recipe and draws it again in place; when
+// drawing fails the old recipe stays.
+func (w *Worker) EditBoard(ctx context.Context, id int64, recipe string) error {
+	w.boardMu.Lock()
+	defer w.boardMu.Unlock()
+	m, err := w.store.Media(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := w.store.SetMediaRecipe(ctx, id, recipe); err != nil {
+		return err
+	}
+	if err := w.rerenderBoard(ctx, id); err != nil {
+		w.store.SetMediaRecipe(context.Background(), id, m.Recipe)
+		return err
+	}
+	return nil
+}
+
+// SetSheetClient replaces the client that reads boards' tables (tests read
+// from the local machine, which the default client refuses).
+func (w *Worker) SetSheetClient(c *http.Client) { w.sheets = c }
+
+// FetchSheet reads a board's rows from the table at link.
+func (w *Worker) FetchSheet(ctx context.Context, link string, header bool) ([]BoardRow, error) {
+	return FetchSheet(ctx, w.sheets, link, header)
+}
+
+// RefreshSheets reads the tables of every board that takes its rows from
+// one and draws again the boards whose rows changed. A table that cannot be
+// read leaves its boards as they were and notes why on them.
+func (w *Worker) RefreshSheets(ctx context.Context) {
+	boards, err := w.store.MediaWithRecipe(ctx, "image", `%"sheet":%`)
+	if err != nil {
+		w.log.Warn("Таблата с таблици не се заредиха", "грешка", err)
+		return
+	}
+	type read struct {
+		rows []BoardRow
+		err  error
+	}
+	cache := map[string]read{} // one read per table per round
+	for _, m := range boards {
+		if ctx.Err() != nil {
+			return
+		}
+		b, err := ParseBoard(m.Recipe)
+		if err != nil || b.Sheet == "" || m.Status != "ready" {
+			continue
+		}
+		key := fmt.Sprint(b.SheetHeader, " ", b.Sheet)
+		r, ok := cache[key]
+		if !ok {
+			r.rows, r.err = w.FetchSheet(ctx, b.Sheet, b.SheetHeader)
+			cache[key] = r
+		}
+		if err := w.applySheet(ctx, m.ID, b, r.rows, r.err); err != nil {
+			w.log.Warn("Таблото не се обнови от таблицата", "табло", m.Name, "грешка", err)
+		}
+	}
+}
+
+// applySheet puts the rows read for was (the recipe before the read) on the
+// board, unless the board was edited meanwhile.
+func (w *Worker) applySheet(ctx context.Context, id int64, was Board, rows []BoardRow, readErr error) error {
+	w.boardMu.Lock()
+	defer w.boardMu.Unlock()
+	m, err := w.store.Media(ctx, id)
+	if err != nil {
+		return err
+	}
+	b, err := ParseBoard(m.Recipe)
+	if err != nil || b.Sheet != was.Sheet || b.SheetHeader != was.SheetHeader || m.Status != "ready" {
+		return nil
+	}
+	note := func(msg string) error {
+		if b.SheetError == msg {
+			return nil
+		}
+		b.SheetError = msg
+		return w.store.SetMediaRecipe(ctx, id, b.JSON())
+	}
+	if readErr != nil {
+		return note(readErr.Error())
+	}
+	if slices.Equal(b.Rows, rows) {
+		return note("")
+	}
+	b.Rows, b.SheetError = rows, ""
+	if err := b.Normalize(); err != nil {
+		b.Rows = was.Rows
+		return note(err.Error())
+	}
+	if err := w.store.SetMediaRecipe(ctx, id, b.JSON()); err != nil {
+		return err
+	}
+	if err := w.rerenderBoard(ctx, id); err != nil {
+		w.store.SetMediaRecipe(context.Background(), id, m.Recipe)
+		return err
+	}
+	return nil
+}
+
+// RunSheets refreshes the boards' tables every SheetEvery until ctx ends.
+func (w *Worker) RunSheets(ctx context.Context) {
+	for {
+		w.RefreshSheets(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(SheetEvery):
+		}
+	}
 }
 
 // SetLocation sets the time zone countdown boards count the days in.

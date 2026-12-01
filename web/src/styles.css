@@ -264,6 +264,7 @@ details.prep[open] summary { margin-bottom: 4px; }
 .screen16x9 { position: relative; width: min(100%, calc(65vh * 16 / 9)); margin: 0 auto; aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
 .screen16x9 img, .screen16x9 video { position: absolute; inset: 0; width: 100%; height: 100%; }
 .board-preview { width: 100%; max-height: 52vh; display: block; margin: 0 auto 8px; border-radius: 8px; background: #000; }
+.board-sheet { display: grid; gap: 8px; margin-bottom: 8px; }
 .board-rows { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 6px; }
 .board-rows li { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto; gap: 6px; align-items: center; }
 .board-templates { flex-wrap: wrap; margin-bottom: 8px; }

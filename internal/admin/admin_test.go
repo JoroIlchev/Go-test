@@ -27,6 +27,7 @@ type env struct {
 	st       *store.Store
 	srv      *httptest.Server
 	mediaDir string
+	worker   *media.Worker
 }
 
 func newEnv(t *testing.T) *env {
@@ -55,7 +56,7 @@ func newEnv(t *testing.T) *env {
 	if _, err := st.CreateUser(context.Background(), "root@hub", "Root", hash, true, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	return &env{t: t, st: st, srv: srv, mediaDir: mediaDir}
+	return &env{t: t, st: st, srv: srv, mediaDir: mediaDir, worker: worker}
 }
 
 type client struct {
