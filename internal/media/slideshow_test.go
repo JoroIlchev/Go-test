@@ -68,6 +68,11 @@ func TestSlideshowRender(t *testing.T) {
 		"logo+qr": {Items: []Slide{{MediaID: 1, DurationS: 2}, {MediaID: 2, DurationS: 2}}, Transition: "fade", TransitionS: 0.5,
 			Logo: &Logo{MediaID: 7, Corner: "tl"}, QR: &QRMark{Text: "https://marquee-media.online/menu", Corner: "br", Size: "l"}},
 		"logo+portrait": {Items: []Slide{{MediaID: 1, DurationS: 2}}, Portrait: true, Logo: &Logo{MediaID: 7}},
+		"caption rise+dark box": {Items: []Slide{{MediaID: 1, DurationS: 2, Text: "Ново меню"}, {MediaID: 2, DurationS: 2, Text: "Горе", TextPos: "top"}},
+			Transition: "fade", TransitionS: 0.5, Text: TextStyle{Anim: "rise"}},
+		"caption slide+cut+motion": {Items: []Slide{{MediaID: 1, DurationS: 2, Text: "-30%", TextPos: "center"}, {MediaID: 2, DurationS: 2, Text: "Само днес"}},
+			Transition: "none", Motion: true, Text: TextStyle{Anim: "slide", Box: "none"}},
+		"caption fade+light box": {Items: []Slide{{MediaID: 1, DurationS: 2, Text: "Кафе"}}, Text: TextStyle{Anim: "fade", Box: "light", Color: "#202020"}},
 		"caption+light box+portrait": {Items: []Slide{{MediaID: 1, DurationS: 2, Text: "Кафе 2,50 лв.", TextPos: "center"}},
 			Portrait: true, Text: TextStyle{Box: "light", Color: "#202020"}},
 	}
@@ -151,7 +156,7 @@ func TestWrap(t *testing.T) {
 
 func TestCaptionValidation(t *testing.T) {
 	for name, st := range map[string]TextStyle{
-		"font": {Font: "wingdings"}, "size": {Size: "huge"}, "color": {Color: "red"}, "box": {Box: "glass"},
+		"font": {Font: "wingdings"}, "size": {Size: "huge"}, "color": {Color: "red"}, "box": {Box: "glass"}, "anim": {Anim: "spin"},
 	} {
 		sh := Slideshow{Items: []Slide{{MediaID: 1, DurationS: 2, Text: "x"}}, Text: st}
 		if err := sh.Normalize(); err == nil {

@@ -314,6 +314,13 @@ details.prep[open] summary { margin-bottom: 4px; }
 .ss-caption.pos-center { top: 50%; transform: translate(-50%, -50%); }
 .ss-caption.box-dark { background: rgba(0,0,0,.55); }
 .ss-caption.box-light { background: rgba(255,255,255,.75); }
+.ss-caption.anim-fade { animation: cap-fade 3s ease-out infinite; }
+.ss-caption.anim-rise { animation: cap-rise 3s ease-out infinite; }
+.ss-caption.anim-slide { animation: cap-slide 3s ease-out infinite; }
+@keyframes cap-fade { 0%, 8% { opacity: 0; } 32%, 100% { opacity: 1; } }
+@keyframes cap-rise { 0%, 8% { opacity: 0; translate: 0 1.5em; } 32%, 100% { opacity: 1; translate: 0 0; } }
+@keyframes cap-slide { 0%, 8% { opacity: 0; translate: -25cqw 0; } 32%, 100% { opacity: 1; translate: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .ss-caption[class*="anim-"] { animation: none; } }
 .ss-caption.box-none { text-shadow: 0 0 3px #000, 2px 2px 4px rgba(0,0,0,.7); }
 .swatches { display: flex; align-items: center; gap: 6px; margin: 8px 0; }
 .swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border); padding: 0; }

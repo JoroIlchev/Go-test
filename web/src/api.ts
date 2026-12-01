@@ -551,6 +551,8 @@ export interface TextStyle {
   size: "s" | "m" | "l" | "xl";
   color: string;
   box: "none" | "dark" | "light";
+  /** How the caption comes in; none when missing. */
+  anim?: "fade" | "rise" | "slide";
 }
 
 /** A message the hub answered with, in the user's language. */

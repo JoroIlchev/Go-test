@@ -39,6 +39,8 @@ export const FONTS: [TextStyle["font"], string, string][] = [
   ["georgia", "Georgia", "Georgia, serif"],
   ["comic", "Comic Sans", "'Comic Sans MS', cursive"],
 ];
+// The preview repeats the animation so it can be seen without rendering.
+const ANIMS: [string, string][] = [["", "Веднага, без анимация"], ["fade", "Плавно изсветляване"], ["rise", "Изплува отдолу"], ["slide", "Влиза отляво"]];
 const SIZES: [TextStyle["size"], string, number][] = [["s", "Малък", 0.045], ["m", "Среден", 0.065], ["l", "Голям", 0.09], ["xl", "Огромен", 0.12]];
 const COLORS = ["#ffffff", "#ffcc00", "#ff3b30", "#34c759", "#000000"];
 const POSITIONS: [NonNullable<Slide["text_pos"]>, string][] = [["top", "Горе"], ["center", "В средата"], ["bottom", "Долу"]];
@@ -49,11 +51,11 @@ const QR_SIZES: [SlideshowLogo["size"], string, number][] = [["s", "Малко",
 // Ready-made looks; names are Bulgarian keys, translated where shown.
 const BUILTIN_STYLES: [string, SlideshowStyle][] = [
   ["Промо – динамично", { transition: "slideleft", transition_s: 0.5, motion: true, background: "blur", portrait: false, repeat_to_s: 60,
-    text_style: { font: "impact", size: "xl", color: "#ffcc00", box: "none" } }],
+    text_style: { font: "impact", size: "xl", color: "#ffcc00", box: "none", anim: "slide" } }],
   ["Спокойно и елегантно", { transition: "fade", transition_s: 1.5, motion: true, background: "blur", portrait: false, repeat_to_s: 60,
-    text_style: { font: "georgia", size: "m", color: "#ffffff", box: "dark" } }],
+    text_style: { font: "georgia", size: "m", color: "#ffffff", box: "dark", anim: "fade" } }],
   ["Фитнес – енергично", { transition: "zoomin", transition_s: 0.5, motion: true, background: "crop", portrait: false, repeat_to_s: 60,
-    text_style: { font: "impact", size: "l", color: "#ffffff", box: "none" } }],
+    text_style: { font: "impact", size: "l", color: "#ffffff", box: "none", anim: "rise" } }],
   ["Меню и цени", { transition: "fadeblack", transition_s: 1, motion: false, background: "black", portrait: false, repeat_to_s: 60,
     text_style: { font: "arial", size: "l", color: "#ffffff", box: "dark" } }],
   ["Само снимките, без ефекти", { transition: "none", transition_s: 0, motion: false, background: "blur", portrait: false, repeat_to_s: 60,
@@ -260,7 +262,7 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
                 <img className={"fg " + sh.background} src={`/api/media/${first.id}/file`} alt="" />
               </>}
               {shown?.text?.trim() && (
-                <div className={`ss-caption pos-${shown.text_pos ?? "bottom"} box-${st.box}`} style={{
+                <div key={`${cur}-${st.anim ?? ""}`} className={`ss-caption pos-${shown.text_pos ?? "bottom"} box-${st.box}${st.anim ? " anim-" + st.anim : ""}`} style={{
                   color: st.color,
                   fontFamily: FONTS.find((f) => f[0] === st.font)?.[2] ?? "sans-serif",
                   fontSize: `calc(${SIZES.find((x) => x[0] === st.size)?.[2] ?? 0.065} * 100cqmin)`,
@@ -303,6 +305,11 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
                 <label className="radio"><input type="radio" checked={st.box === "dark"} onChange={() => setStyle({ box: "dark" })} /> {t("Върху тъмна лента")}</label>
                 <label className="radio"><input type="radio" checked={st.box === "light"} onChange={() => setStyle({ box: "light" })} /> {t("Върху светла лента")}</label>
                 <label className="radio"><input type="radio" checked={st.box === "none"} onChange={() => setStyle({ box: "none" })} /> {t("Без лента, с контур")}</label>
+                <label>{t("Появяване на текста")}
+                  <select value={st.anim ?? ""} onChange={(e) => setStyle({ anim: (e.target.value || undefined) as TextStyle["anim"] })}>
+                    {ANIMS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
+                  </select>
+                </label>
               </fieldset>
             )}
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -89,7 +90,16 @@ type TextStyle struct {
 	Size  string `json:"size"`  // s | m | l | xl
 	Color string `json:"color"` // #rrggbb
 	Box   string `json:"box"`   // none | dark | light
+	// Anim is how the caption comes in: "" (it is simply there), or one of
+	// TextAnims.
+	Anim string `json:"anim,omitempty"`
 }
+
+// TextAnims are the ways a caption can come in once its slide is on screen.
+var TextAnims = []string{"fade", "rise", "slide"}
+
+// textAnimS is how long a caption takes to come in.
+const textAnimS = 0.7
 
 // Fonts maps the editor's font choices to Windows font files, all of which
 // cover Cyrillic. A copy in tools\fonts next to the exe takes precedence.
@@ -213,6 +223,9 @@ func (sh *Slideshow) Normalize() error {
 	}
 	if st.Box != "none" && st.Box != "dark" && st.Box != "light" {
 		return fmt.Errorf("invalid text background %q", st.Box)
+	}
+	if st.Anim != "" && !slices.Contains(TextAnims, st.Anim) {
+		return fmt.Errorf("invalid text animation %q", st.Anim)
 	}
 	if lg := sh.Logo; lg != nil && lg.MediaID == 0 {
 		sh.Logo = nil
@@ -370,7 +383,7 @@ func (sh Slideshow) Job(images []string, audio, logo, qr, out string) Job {
 		// The caption goes on after the zoom so it stays still and sharp.
 		if it.Text != "" {
 			name := fmt.Sprintf("t%d.txt", i)
-			files[name] = sh.caption(&g, name, it, w, h)
+			files[name] = sh.caption(&g, name, it, i, w, h)
 		}
 		// Photos decode as full-range ("yuvj") colour; players expect limited range.
 		fmt.Fprintf(&g, ",fps=%d,settb=1/%d,setsar=1,scale=out_range=tv:out_color_matrix=bt709,format=yuv420p[s%d];\n",
@@ -437,19 +450,37 @@ func (sh Slideshow) Job(images []string, audio, logo, qr, out string) Job {
 
 // caption appends the drawtext step for a slide and returns the text to put
 // in the caption file, wrapped to fit the screen width.
-func (sh Slideshow) caption(g *strings.Builder, file string, it Slide, w, h int) string {
+func (sh Slideshow) caption(g *strings.Builder, file string, it Slide, i, w, h int) string {
 	st := sh.Text
 	fs := int(textSizes[st.Size] * float64(min(w, h)))
 	pad := fs / 2
 	margin := int(0.06*float64(h)) + pad
+	x := "(w-text_w)/2"
 	y := map[string]string{
 		"top":    strconv.Itoa(margin),
 		"center": "(h-text_h)/2",
 		"bottom": fmt.Sprintf("h-text_h-%d", margin),
 	}[it.TextPos]
+	anim := ""
+	if st.Anim != "" {
+		// t runs from the slide's first frame: the caption comes in once the
+		// picture is mostly in, eased so it settles softly.
+		from := edgeFadeS / 2
+		if i > 0 && sh.Transition != "none" {
+			from = sh.TransitionS * 0.6
+		}
+		p := fmt.Sprintf("clip((t-%s)/%s,0,1)", num(from), num(textAnimS))
+		anim = fmt.Sprintf(":alpha='%s'", p)
+		switch st.Anim {
+		case "rise":
+			y = fmt.Sprintf("'%s+%d*pow(1-%s,3)'", y, fs*3/2, p)
+		case "slide":
+			x = fmt.Sprintf("'(w-text_w)/2-w/4*pow(1-%s,3)'", p)
+		}
+	}
 	fmt.Fprintf(g, ",drawtext=fontfile=%s:textfile=%s:expansion=none:fontsize=%d:fontcolor=0x%s"+
-		":text_align=C:line_spacing=%d:x=(w-text_w)/2:y=%s",
-		SlideshowFont, file, fs, strings.TrimPrefix(st.Color, "#"), fs/4, y)
+		":text_align=C:line_spacing=%d:x=%s:y=%s%s",
+		SlideshowFont, file, fs, strings.TrimPrefix(st.Color, "#"), fs/4, x, y, anim)
 	switch st.Box {
 	case "dark":
 		fmt.Fprintf(g, ":box=1:boxcolor=black@0.55:boxborderw=%d", pad)
