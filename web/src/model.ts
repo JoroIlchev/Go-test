@@ -1,4 +1,4 @@
-import type { Device, Kind, Role, TreeNode, User } from "./api";
+import type { Device, Kind, Plan, Role, TreeNode, User } from "./api";
 import { t } from "./i18n";
 
 // Getters: the label follows the current language.
@@ -13,7 +13,7 @@ export class TreeIndex {
   children = new Map<number | null, TreeNode[]>();
   devicesBySite = new Map<number, Device[]>();
 
-  constructor(public nodes: TreeNode[], public devices: Device[]) {
+  constructor(public nodes: TreeNode[], public devices: Device[], public plans: Record<number, Plan> = {}) {
     for (const n of nodes) this.byId.set(n.id, n);
     for (const n of nodes) {
       // A node whose parent is not visible to this user is shown as a root.
@@ -43,6 +43,11 @@ export class TreeIndex {
 
   sites(): TreeNode[] {
     return this.nodes.filter((n) => n.kind === "site").sort((a, b) => this.label(a).localeCompare(this.label(b)));
+  }
+
+  /** The plan of n's client; open (no limits) when unknown. */
+  plan(n: TreeNode): Plan {
+    return this.plans[n.client_id] ?? { self_tree: true, max_sites: 0, sites: 0 };
   }
 
   /** Devices in n's whole subtree. */

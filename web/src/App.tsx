@@ -80,7 +80,7 @@ function Shell({ me, onMe, onLogout }: { me: User; onMe: (u: User) => void; onLo
     return () => clearInterval(t);
   }, [reload]);
 
-  const idx = useMemo(() => (tree ? new TreeIndex(tree.nodes, tree.devices) : null), [tree]);
+  const idx = useMemo(() => (tree ? new TreeIndex(tree.nodes, tree.devices, tree.plans) : null), [tree]);
 
   // The operator's own ads live in a node made on first use.
   async function openHouse() {

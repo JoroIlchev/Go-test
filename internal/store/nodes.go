@@ -20,6 +20,11 @@ type Node struct {
 	// House marks the hub operator's own ads: a client node whose campaigns
 	// play on other clients' screens, seen only by super admins.
 	House bool `json:"house"`
+	// SelfTree and MaxSites are a client's plan, read on client nodes: may
+	// its own admins add and remove divisions and sites, and how many sites
+	// it may have (0 = no limit).
+	SelfTree bool `json:"self_tree"`
+	MaxSites int  `json:"max_sites"`
 }
 
 var (
@@ -43,11 +48,11 @@ func (n *Node) AncestorIDs() []int64 {
 // IsUnder reports whether n is anc or one of its descendants.
 func (n *Node) IsUnder(anc *Node) bool { return strings.HasPrefix(n.Path, anc.Path) }
 
-const nodeCols = `id, parent_id, client_id, kind, name, path, created_at, house`
+const nodeCols = `id, parent_id, client_id, kind, name, path, created_at, house, self_tree, max_sites`
 
 func scanNode(row interface{ Scan(...any) error }) (*Node, error) {
 	var n Node
-	err := row.Scan(&n.ID, &n.ParentID, &n.ClientID, &n.Kind, &n.Name, &n.Path, &n.CreatedAt, &n.House)
+	err := row.Scan(&n.ID, &n.ParentID, &n.ClientID, &n.Kind, &n.Name, &n.Path, &n.CreatedAt, &n.House, &n.SelfTree, &n.MaxSites)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -153,6 +158,24 @@ func (s *Store) CreateNode(ctx context.Context, parent *Node, kind, name string)
 		return nil, err
 	}
 	return s.Node(ctx, id)
+}
+
+// SetClientPlan stores what client's own admins may do with its tree.
+func (s *Store) SetClientPlan(ctx context.Context, client int64, selfTree bool, maxSites int) error {
+	if maxSites < 0 {
+		return ErrInvalidArg
+	}
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE nodes SET self_tree = ?, max_sites = ? WHERE id = ? AND parent_id IS NULL`, selfTree, maxSites, client)
+	return err
+}
+
+// CountSites returns how many sites client has.
+func (s *Store) CountSites(ctx context.Context, client int64) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM nodes WHERE client_id = ? AND kind = 'site'`, client).Scan(&n)
+	return n, err
 }
 
 func (s *Store) RenameNode(ctx context.Context, id int64, name string) error {

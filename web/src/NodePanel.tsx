@@ -8,6 +8,7 @@ import { CampaignList } from "./CampaignList";
 import { PollCard } from "./PollCard";
 import { BrandCard } from "./BrandCard";
 import { EmergencyCard } from "./EmergencyCard";
+import { PlanCard } from "./PlanCard";
 import { t } from "./i18n";
 
 interface Props {
@@ -21,8 +22,13 @@ interface Props {
 
 export function NodePanel({ me, idx, node, serverTime, onChange, onSelect }: Props) {
   const admin = isAdminOf(me, node, idx);
+  const staff = isStaff(me);
+  const plan = idx.plan(node);
+  // The client's plan binds its own admins, never the operator's people.
+  const grows = staff || plan.self_tree;
+  const sitesFull = !staff && plan.max_sites > 0 && plan.sites >= plan.max_sites;
   const parent = node.parent_id !== null ? idx.byId.get(node.parent_id) : undefined;
-  const canDelete = me.is_super || (parent !== undefined && isAdminOf(me, parent, idx));
+  const canDelete = me.is_super || (grows && parent !== undefined && isAdminOf(me, parent, idx));
   const children = idx.children.get(node.id) ?? [];
   const devices = idx.devicesUnder(node);
   const [error, setError] = useState("");
@@ -103,16 +109,21 @@ export function NodePanel({ me, idx, node, serverTime, onChange, onSelect }: Pro
               ))}
             </ul>
           )}
-          {admin && <AddChild parent={node} onChange={onChange} onSelect={onSelect} />}
+          {admin && grows && <AddChild parent={node} sitesFull={sitesFull} onChange={onChange} onSelect={onSelect} />}
+          {admin && grows && sitesFull && (
+            <p className="muted small">{t("Пакетът ви е до {n} обекта. За още се обърнете към оператора на системата.", { n: plan.max_sites })}</p>
+          )}
+          {admin && !grows && <p className="muted small">{t("Направленията и обектите ги добавя операторът на системата.")}</p>}
         </div>
       )}
 
       <div className="card">
         <h3>{t("Устройства")} {devices.length > 0 && <span className="muted">({devices.length})</span>}</h3>
         <DeviceTable devices={devices} idx={idx} showSite={node.kind !== "site"} serverTime={serverTime} onSelect={onSelect} />
-        {isStaff(me) && node.kind === "site" && <AddLinkDevice site={node} onChange={onChange} onSelect={onSelect} />}
+        {staff && node.kind === "site" && <AddLinkDevice site={node} onChange={onChange} onSelect={onSelect} />}
       </div>
 
+      {staff && node.parent_id === null && <PlanCard node={node} plan={plan} onChange={onChange} />}
       <PollCard node={node} />
       <BrandCard node={node} />
 
@@ -171,7 +182,7 @@ export function DeviceTable({ devices, idx, showSite, serverTime, onSelect }: {
   );
 }
 
-function AddChild({ parent, onChange, onSelect }: { parent: TreeNode; onChange: () => Promise<void>; onSelect: (s: Selection) => void }) {
+function AddChild({ parent, sitesFull, onChange, onSelect }: { parent: TreeNode; sitesFull: boolean; onChange: () => Promise<void>; onSelect: (s: Selection) => void }) {
   const [kind, setKind] = useState<Kind>("group");
   const [name, setName] = useState("");
   const [error, setError] = useState("");
@@ -193,7 +204,7 @@ function AddChild({ parent, onChange, onSelect }: { parent: TreeNode; onChange: 
     <form className="inline-form" onSubmit={submit}>
       <select value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
         <option value="group">{t("Направление")}</option>
-        <option value="site">{t("Обект")}</option>
+        {!sitesFull && <option value="site">{t("Обект")}</option>}
       </select>
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "site" ? t("Кафе Център") : t("Кафета")} required />
       <button className="primary">{t("Добави")}</button>

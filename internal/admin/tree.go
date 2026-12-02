@@ -2,6 +2,7 @@ package admin
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -18,6 +19,13 @@ type nodeDTO struct {
 	Kind     string `json:"kind"`
 	Name     string `json:"name"`
 	House    bool   `json:"house,omitempty"`
+}
+
+// planDTO is a client's plan, as the tree hands it out per client.
+type planDTO struct {
+	SelfTree bool `json:"self_tree"`
+	MaxSites int  `json:"max_sites"`
+	Sites    int  `json:"sites"`
 }
 
 type deviceDTO struct {
@@ -122,8 +130,17 @@ func (s *Server) tree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nodes, devices := []nodeDTO{}, []deviceDTO{}
+	plans := map[int64]planDTO{}
 	hub := s.hubURL(r.Context())
 	for _, root := range roots {
+		if _, ok := plans[root.ClientID]; !ok {
+			plan, err := s.plan(r, root.ClientID)
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			plans[root.ClientID] = plan
+		}
 		sub, err := s.store.Subtree(r.Context(), root)
 		if err != nil {
 			s.fail(w, err)
@@ -142,7 +159,7 @@ func (s *Server) tree(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out := map[string]any{
-		"nodes": nodes, "devices": devices, "server_time": time.Now().UTC().Format(time.RFC3339),
+		"nodes": nodes, "devices": devices, "plans": plans, "server_time": time.Now().UTC().Format(time.RFC3339),
 	}
 	if s.version != "" {
 		out["hub_version"] = s.version
@@ -154,6 +171,75 @@ func (s *Server) tree(w http.ResponseWriter, r *http.Request) {
 		out["player_app"] = rel.Version
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) plan(r *http.Request, clientID int64) (planDTO, error) {
+	c, err := s.store.Node(r.Context(), clientID)
+	if err != nil {
+		return planDTO{}, err
+	}
+	sites, err := s.store.CountSites(r.Context(), clientID)
+	return planDTO{SelfTree: c.SelfTree, MaxSites: c.MaxSites, Sites: sites}, err
+}
+
+// setPlan sets what a client's own admins may do with its tree; the hub
+// operator's people (who are never bound by it) decide.
+func (s *Server) setPlan(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	n := s.pathNode(w, r)
+	if n == nil {
+		return
+	}
+	if n.ParentID.Valid || n.House {
+		writeErr(w, http.StatusBadRequest, "a plan is set on a client")
+		return
+	}
+	if !auth.ManagesClient(u, n.ID) {
+		forbidden(w)
+		return
+	}
+	var in planDTO
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.MaxSites < 0 || in.MaxSites > 100000 {
+		writeErr(w, http.StatusBadRequest, "bad number of sites")
+		return
+	}
+	if err := s.store.SetClientPlan(r.Context(), n.ID, in.SelfTree, in.MaxSites); err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	s.audit(r, "node.plan", n.ID, "self_tree="+strconv.FormatBool(in.SelfTree)+" max_sites="+strconv.Itoa(in.MaxSites))
+	plan, err := s.plan(r, n.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+// treeLocked answers when the client's plan keeps u from adding or removing
+// nodes of kind on it (kind "" for removing); the hub operator's people are
+// never bound by it.
+func (s *Server) treeLocked(w http.ResponseWriter, r *http.Request, u *store.User, clientID int64, kind string) bool {
+	if auth.ManagesClient(u, clientID) {
+		return false
+	}
+	plan, err := s.plan(r, clientID)
+	if err != nil {
+		s.fail(w, err)
+		return true
+	}
+	if !plan.SelfTree {
+		writeErr(w, http.StatusForbidden, "the client's units and sites are set up by the hub operator")
+		return true
+	}
+	if kind == "site" && plan.MaxSites > 0 && plan.Sites >= plan.MaxSites {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("the plan allows up to %d sites", plan.MaxSites))
+		return true
+	}
+	return false
 }
 
 func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
@@ -180,6 +266,9 @@ func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
 		}
 		if !auth.Can(u, p, auth.PermAdmin) {
 			forbidden(w)
+			return
+		}
+		if s.treeLocked(w, r, u, p.ClientID, in.Kind) {
 			return
 		}
 		parent = p
@@ -250,6 +339,9 @@ func (s *Server) deleteNode(w http.ResponseWriter, r *http.Request) {
 	}
 	if !allowed {
 		forbidden(w)
+		return
+	}
+	if n.ParentID.Valid && s.treeLocked(w, r, u, n.ClientID, "") {
 		return
 	}
 	if err := s.store.DeleteNode(r.Context(), id); err != nil {

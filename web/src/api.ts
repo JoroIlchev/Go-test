@@ -95,9 +95,19 @@ export interface DeviceInfo {
   tv?: boolean;
 }
 
+/** A client's plan: may its own admins add and remove divisions and sites,
+ *  and how many sites it may have (0 = no limit). */
+export interface Plan {
+  self_tree: boolean;
+  max_sites: number;
+  sites: number;
+}
+
 export interface Tree {
   nodes: TreeNode[];
   devices: Device[];
+  /** Per client id, for every client in the tree. */
+  plans: Record<number, Plan>;
   server_time: string;
   hub_url?: string; // super admin only
   player_app?: string; // Marquee Player version the hub hands out
@@ -488,6 +498,9 @@ const messages: Record<string, string> = {
   "too many frequent items": "Твърде много елементи са с „по-често“: не остава място за останалите",
   "choose where the campaign plays": "Изберете къде да се излъчва кампанията",
   "end must be after start": "Краят трябва да е след началото",
+  "the client's units and sites are set up by the hub operator": "Направленията и обектите ги добавя операторът на системата",
+  "a plan is set on a client": "Пакетът се задава на клиент",
+  "bad number of sites": "Невалиден брой обекти",
   "targets must be within the campaign's node": "Може да се излъчва само в звеното на кампанията и под него",
   "stop the campaign before deleting it": "Първо спрете кампанията",
   "version is not waiting for approval": "Тази версия вече е прегледана",
@@ -605,12 +618,14 @@ export function serverText(msg: string): string {
   if (messages[msg]) return t(messages[msg]);
   const n = /^the table answered (\d+)$/.exec(msg);
   if (n) return t("Таблицата отговори с грешка {code}", { code: n[1] });
+  const sites = /^the plan allows up to (\d+) sites$/.exec(msg);
+  if (sites) return t("Пакетът ви е до {n} обекта. За още се обърнете към оператора на системата.", { n: sites[1] });
   return t(msg);
 }
 
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) {
-    if (messages[e.message] || e.message.startsWith("the table answered")) return serverText(e.message);
+    if (messages[e.message] || e.message.startsWith("the table answered") || e.message.startsWith("the plan allows")) return serverText(e.message);
     const m = /^media "(.+)" is not (ready yet|available here)$/.exec(e.message);
     if (m) return m[2] === "ready yet" ? t("„{name}“ още се обработва", { name: m[1] }) : t("„{name}“ не е достъпен за това звено", { name: m[1] });
     return t(e.message);
