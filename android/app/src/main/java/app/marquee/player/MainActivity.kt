@@ -226,6 +226,9 @@ class MainActivity : Activity(), Syncer.Listener {
         val input = EditText(this).apply {
             setText(settings.hubUrl.ifEmpty { Settings.DEFAULT_HUB })
             setSelection(text.length)
+            // The dialog puts the cursor back at the start when it focuses the
+            // field; at the end, typing adds to the address instead of before it.
+            setOnFocusChangeListener { v, has -> if (has) v.post { setSelection(text.length) } }
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             hint = Settings.DEFAULT_HUB
             setSingleLine()

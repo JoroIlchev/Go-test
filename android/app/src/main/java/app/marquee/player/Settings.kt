@@ -15,8 +15,10 @@ class Settings(context: Context) {
             prefs.edit().putString(KEY_ID, it).apply()
         }
 
+    // Read through normalizeHub too, so an address saved broken by an older
+    // version works again.
     var hubUrl: String
-        get() = prefs.getString(KEY_HUB, "") ?: ""
+        get() = normalizeHub(prefs.getString(KEY_HUB, "") ?: "")
         set(value) = prefs.edit().putString(KEY_HUB, normalizeHub(value)).apply()
 
     /** Language of the player's screens: the hub's once it told us, before
@@ -33,14 +35,24 @@ class Settings(context: Context) {
         /** Offered in the settings until someone types another hub. */
         const val DEFAULT_HUB = "https://marquee-media.online"
 
-        /** "192.168.1.5:8080" → "http://192.168.1.5:8080"; no trailing slash. */
+        /** "192.168.1.5:8080" → "http://192.168.1.5:8080"; no trailing slash.
+         *  Forgives what keyboards and copying do to an address: invisible
+         *  characters, "Https://", "https:/", a scheme typed twice. */
         fun normalizeHub(raw: String): String {
-            var s = raw.trim().trimEnd('/')
+            var s = raw.filterNot { it.isWhitespace() || it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
+            var scheme = "http"
+            while (true) {
+                val m = SCHEME.find(s) ?: break
+                scheme = m.groupValues[1].lowercase()
+                s = s.substring(m.range.last + 1)
+            }
+            s = s.trimEnd('/')
             if (s.isEmpty()) return ""
-            if (!s.startsWith("http://") && !s.startsWith("https://")) s = "http://$s"
             // Someone may paste a link meant for another player; the hub address is its start.
-            s = s.removeSuffix("/p/index.smil")
-            return s.trimEnd('/')
+            s = s.removeSuffix("/p/index.smil").trimEnd('/')
+            return "$scheme://$s"
         }
+
+        private val SCHEME = Regex("^(https?)(:/{0,2}|/{1,2})", RegexOption.IGNORE_CASE)
     }
 }
