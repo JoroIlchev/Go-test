@@ -12,6 +12,7 @@ import { Sidebar } from "./Sidebar";
 import { NodePanel } from "./NodePanel";
 import { DevicePanel } from "./DevicePanel";
 import { PendingPanel } from "./PendingPanel";
+import { ScreensPanel } from "./ScreensPanel";
 import { NewClientPanel } from "./NewClientPanel";
 import { SettingsPanel } from "./SettingsPanel";
 import { BillingPanel } from "./BillingPanel";
@@ -23,6 +24,7 @@ export type Selection =
   | { type: "device"; id: number }
   | { type: "campaign"; id: number }
   | { type: "pending" }
+  | { type: "screens" }
   | { type: "approvals" }
   | { type: "new-client" }
   | { type: "settings" }
@@ -115,6 +117,8 @@ function Shell({ me, onMe, onLogout }: { me: User; onMe: (u: User) => void; onLo
       main = <ApprovalsPanel approvals={approvals} onSelect={setSel} />;
     } else if (sel.type === "pending" && staff) {
       main = <PendingPanel idx={idx} pending={pending} hubUrl={tree.hub_url} serverTime={tree.server_time} onChange={reload} onSelect={setSel} />;
+    } else if (sel.type === "screens" && staff) {
+      main = <ScreensPanel idx={idx} serverTime={tree.server_time} onSelect={setSel} />;
     } else if (sel.type === "new-client" && staff) {
       main = <NewClientPanel onChange={reload} onSelect={setSel} />;
     } else if (sel.type === "settings" && me.is_super) {

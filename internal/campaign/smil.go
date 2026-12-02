@@ -80,19 +80,15 @@ func (b Builder) Plan(now time.Time, playables []Playable, media map[int64]*stor
 		}
 		entries = append(entries, schedule.Entry[*Playable]{Rule: playables[i].Rule, Value: &playables[i]})
 	}
-	var all []Segment
-	for _, seg := range schedule.Timeline(entries, from, to, b.Loc) {
-		s := Segment{Start: seg.Start, End: seg.End}
-		for _, p := range seg.Values {
-			s.versions = append(s.versions, p.VersionID)
-			s.emergency = s.emergency || p.Spec.Emergency
-			items, audio := b.playlist(p, from, media)
-			s.Items = append(s.Items, items...)
-			if s.Audio == nil {
-				s.Audio = audio
-			}
+	all := b.timeline(entries, from, to, media)
+	if len(spots) > 0 && !hasContent(all) {
+		// A screen with nothing of its own (just set up, or the client's
+		// campaigns are over) loops the operator's ads instead of standing
+		// empty, until the client has something to show.
+		for _, p := range spots {
+			entries = append(entries, schedule.Entry[*Playable]{Rule: p.Rule, Value: p})
 		}
-		all = append(all, s)
+		all, spots = b.timeline(entries, from, to, media), nil
 	}
 	all = b.insertSpots(all, spots, from, to, media)
 
@@ -112,6 +108,35 @@ func (b Builder) Plan(now time.Time, playables []Playable, media map[int64]*stor
 		out = append(out, s)
 	}
 	return out, versions
+}
+
+// timeline turns the scheduled entries into segments, each playing the
+// items of all campaigns on at the time.
+func (b Builder) timeline(entries []schedule.Entry[*Playable], from, to time.Time, media map[int64]*store.Media) []Segment {
+	var all []Segment
+	for _, seg := range schedule.Timeline(entries, from, to, b.Loc) {
+		s := Segment{Start: seg.Start, End: seg.End}
+		for _, p := range seg.Values {
+			s.versions = append(s.versions, p.VersionID)
+			s.emergency = s.emergency || p.Spec.Emergency
+			items, audio := b.playlist(p, from, media)
+			s.Items = append(s.Items, items...)
+			if s.Audio == nil {
+				s.Audio = audio
+			}
+		}
+		all = append(all, s)
+	}
+	return all
+}
+
+func hasContent(segs []Segment) bool {
+	for _, s := range segs {
+		if len(s.Items) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // playlist is p's items in play order, with its music.

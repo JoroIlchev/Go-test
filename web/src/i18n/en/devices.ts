@@ -60,8 +60,8 @@ export const devices: Record<string, string> = {
   "Блокирай": "Block",
 
   // NodePanel
-  "Вашите реклами, които се въртят на екраните на клиентите: всяка кампания тук се пуска определен брой пъти на ден, разпределени равномерно в часовете, в които екранът показва съдържание. Клиентите не виждат този раздел и не могат да променят рекламите.":
-    "Your own ads, shown on your clients' screens: each campaign here plays a set number of times a day, spread evenly over the hours the screen shows content. Clients do not see this section and cannot change the ads.",
+  "Вашите реклами, които се въртят на екраните на клиентите: всяка кампания тук се пуска определен брой пъти на ден, разпределени равномерно в часовете, в които екранът показва съдържание. Екран без собствени кампании на клиента върти рекламите ви непрекъснато, докато клиентът не добави своя. Клиентите не виждат този раздел и не могат да променят рекламите.":
+    "Your own ads, shown on your clients' screens: each campaign here plays a set number of times a day, spread evenly over the hours the screen shows content. A screen with no campaigns of the client's own loops your ads until the client adds one. Clients do not see this section and cannot change the ads.",
   "Кампании": "Campaigns",
   "Медия": "Media",
   "Ново име": "New name",

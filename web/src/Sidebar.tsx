@@ -36,6 +36,9 @@ export function Sidebar({ me, idx, pendingCount, approvalCount, sel, serverTime,
           <button className={"nav-item" + (sel?.type === "pending" ? " active" : "")} onClick={() => onSelect({ type: "pending" })}>
             {t("Чакащи устройства")} {pendingCount > 0 && <span className="count">{pendingCount}</span>}
           </button>
+          <button className={"nav-item" + (sel?.type === "screens" ? " active" : "")} onClick={() => onSelect({ type: "screens" })}>
+            {t("Екрани")} {offline > 0 && <span className="count warn" title={t("Офлайн устройства")}>{t("{n} офлайн", { n: offline })}</span>}
+          </button>
           <button className={"nav-item" + (sel?.type === "approvals" ? " active" : "")} onClick={() => onSelect({ type: "approvals" })}>
             {t("За одобрение")} {approvalCount > 0 && <span className="count">{approvalCount}</span>}
           </button>
@@ -64,7 +67,7 @@ export function Sidebar({ me, idx, pendingCount, approvalCount, sel, serverTime,
           )}
           {me.is_super && (
             <button className={"nav-item" + (sel?.type === "settings" ? " active" : "")} onClick={() => onSelect({ type: "settings" })}>
-              {t("Настройки")} {offline > 0 && <span className="count warn" title={t("Офлайн устройства")}>{t("{n} офлайн", { n: offline })}</span>}
+              {t("Настройки")}
             </button>
           )}
         </div>

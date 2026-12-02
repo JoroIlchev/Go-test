@@ -77,9 +77,27 @@ func TestSpotsWithoutContentOrDue(t *testing.T) {
 	}
 	ad := mustRule(t, Spec{Items: []Item{{MediaID: 2, DurationS: 10}}, PerDay: 5})
 	ad.VersionID = 2
-	// A screen with nothing of its own shows no ads either.
-	if segs, versions := (Builder{Loc: sofia}).Plan(time.Now(), []Playable{ad}, media); len(segs) != 0 || len(versions) != 0 {
-		t.Fatalf("spots without content: %v %v", segs, versions)
+	// A screen with nothing of its own loops the ads instead.
+	from := time.Date(2026, 11, 16, 9, 0, 0, 0, sofia)
+	segs, versions := (Builder{Loc: sofia}).Plan(from, []Playable{ad}, media)
+	if len(segs) != 1 || len(versions) != 1 || segs[0].Items[0].Media.ID != 2 || !segs[0].End.IsZero() {
+		t.Fatalf("ads on an empty screen: %+v %v", segs, versions)
+	}
+
+	// The client's campaign is over: the ads fill in again.
+	media[1] = &store.Media{ID: 1, Kind: "image", SHA256: "shop", Ext: "jpg", Status: "ready"}
+	old := mustRule(t, Spec{Items: []Item{{MediaID: 1, DurationS: 8}}, End: "2026-11-01T00:00"})
+	old.VersionID = 1
+	segs, versions = (Builder{Loc: sofia}).Plan(from, []Playable{old, ad}, media)
+	if len(segs) != 1 || len(versions) != 1 || segs[0].Items[0].Media.ID != 2 {
+		t.Fatalf("ads after the client's campaign ended: %+v %v", segs, versions)
+	}
+
+	// An ad not due yet does not fill in either.
+	late := mustRule(t, Spec{Items: []Item{{MediaID: 2, DurationS: 10}}, PerDay: 5, Start: "2027-01-01T00:00"})
+	late.VersionID = 3
+	if segs, versions := (Builder{Loc: sofia}).Plan(from, []Playable{late}, media); len(segs) != 0 || len(versions) != 0 {
+		t.Fatalf("ad not due yet: %+v %v", segs, versions)
 	}
 }
 
