@@ -24,8 +24,8 @@ function count(devices: Device[], serverTime: string): Count {
   return c;
 }
 
-/** Every paired screen by client: how many there are and which do not
- *  check in, worst first. */
+/** Every paired screen by client, in the sidebar's order: how many there
+ *  are and which do not check in. */
 export function ScreensPanel({ idx, serverTime, onSelect }: {
   idx: TreeIndex; serverTime: string; onSelect: (s: Selection) => void;
 }) {
@@ -34,7 +34,6 @@ export function ScreensPanel({ idx, serverTime, onSelect }: {
     const devices = idx.devicesUnder(n).filter((d) => d.status !== "pending");
     return { node: n, devices, c: count(devices, serverTime) };
   });
-  clients.sort((a, b) => b.c.offline - a.c.offline || b.c.never - a.c.never || a.node.name.localeCompare(b.node.name));
   const all = count(clients.flatMap((x) => x.devices), serverTime);
 
   return (
