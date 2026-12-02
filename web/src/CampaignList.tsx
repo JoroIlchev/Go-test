@@ -67,7 +67,7 @@ export function CampaignList({ me, idx, node, onSelect }: {
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Име на нова кампания, напр. Черен петък")} required />
           <button className="primary">+ {t("Нова кампания в „{name}“", { name: node.name })}</button>
           <label className="ghost btn-link file-btn" title={t("Кампания, свалена с „Изтегли кампанията“, например от хъба на друг компютър")}>
-            {importing === null ? t("Внеси от файл") : t("Внасяне… {p}%", { p: Math.round(importing * 100) })}
+            {importing === null ? t("Внеси от файл в „{name}“", { name: node.name }) : t("Внасяне… {p}%", { p: Math.round(importing * 100) })}
             <input type="file" accept=".zip" hidden disabled={importing !== null}
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importFile(f); }} />
           </label>
@@ -76,7 +76,7 @@ export function CampaignList({ me, idx, node, onSelect }: {
       {error && <div className="error">{error}</div>}
       {items.length === 0 ? <p className="muted">{t("Няма кампании.")}</p> : (
         <table className="table">
-          <thead><tr><th>{t("Кампания")}</th><th>{t("Състояние")}</th><th>{t("Версия на живо")}</th><th>{t("Звено")}</th></tr></thead>
+          <thead><tr><th>{t("Кампания")}</th><th>{t("Състояние")}</th><th>{t("Версия на живо")}</th><th>{t("Ниво")}</th></tr></thead>
           <tbody>
             {items.map((c) => (
               <tr key={c.id}>
@@ -86,7 +86,7 @@ export function CampaignList({ me, idx, node, onSelect }: {
                   {c.has_pending && c.state !== "pending" && <span className="tag st-pending" style={{ marginLeft: 6 }}>{t("има чакаща версия")}</span>}
                 </td>
                 <td className="muted">{c.live ? `v${c.live.number}` : "—"}{c.draft_dirty && c.live && ` · ${t("има промени")}`}</td>
-                <td className="muted">{c.owner_name}</td>
+                <td className="muted">{c.node_id === node.id ? c.owner_name : <strong>{idx.byId.has(c.node_id) ? idx.label(idx.byId.get(c.node_id)!) : c.owner_name}</strong>}</td>
               </tr>
             ))}
           </tbody>

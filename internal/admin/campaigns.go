@@ -569,6 +569,45 @@ func (s *Server) deleteCampaign(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// moveCampaign moves a campaign up to an ancestor of its node, so it can
+// play on more of the client's sites.
+func (s *Server) moveCampaign(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	c, owner := s.campaignFor(w, r)
+	if c == nil {
+		return
+	}
+	var in struct {
+		NodeID int64 `json:"node_id"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	to, err := s.store.Node(r.Context(), in.NodeID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (owner.House || to.ID == owner.ID || !owner.IsUnder(to))) {
+		writeErr(w, http.StatusBadRequest, "a campaign moves up to a node above it")
+		return
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !auth.Can(u, owner, auth.PermEdit) || !auth.Can(u, to, auth.PermCreate) {
+		forbidden(w)
+		return
+	}
+	if err := s.store.MoveCampaign(r.Context(), c.ID, to); err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.audit(r, "campaign.move", to.ID, c.Name+" ("+owner.Name+" → "+to.Name+")")
+	if c, err = s.store.Campaign(r.Context(), c.ID); err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.writeCampaign(w, r, u, c, to)
+}
+
 type approvalDTO struct {
 	CampaignID    int64  `json:"campaign_id"`
 	CampaignName  string `json:"campaign_name"`

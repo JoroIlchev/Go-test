@@ -112,6 +112,10 @@ export function CampaignEditor({ idx, id, onSelect }: Props) {
   }
 
   const save = () => api<CampaignDetail>("PUT", `/api/campaigns/${id}/draft`, { name, spec });
+  const move = (to: TreeNode) => run(async () => {
+    if (dirty) await save();
+    return api<CampaignDetail>("POST", `/api/campaigns/${id}/move`, { node_id: to.id });
+  }, t("Кампанията е преместена в „{name}“. Отметнете къде да се излъчва и публикувайте.", { name: to.name }));
   const publish = () => run(async () => {
     if (dirty) await save();
     return api<CampaignDetail>("POST", `/api/campaigns/${id}/publish`);
@@ -131,7 +135,8 @@ export function CampaignEditor({ idx, id, onSelect }: Props) {
     <section>
       {owner && (
         <div className="crumbs">
-          <button className="link" onClick={() => onSelect({ type: "node", id: owner.id })}>{idx.label(owner)}</button> › {t("Кампании")}
+          {t("Кампания на ниво")}{" "}
+          <strong><button className="link" onClick={() => onSelect({ type: "node", id: owner.id })}>{idx.label(owner)}</button></strong>
         </div>
       )}
       <div className="title-row">
@@ -246,7 +251,7 @@ export function CampaignEditor({ idx, id, onSelect }: Props) {
 
       <ClockCard spec={spec} editable={editable} onChange={(clock) => set({ clock })} />
 
-      <Schedule spec={spec} owner={owner} idx={idx} editable={editable} onChange={set} />
+      <Schedule spec={spec} owner={owner} idx={idx} editable={editable && !busy} onChange={set} onMove={move} />
 
       <Versions c={c} busy={busy} onLive={(v) => run(() => api<CampaignDetail>("POST", `/api/campaigns/${id}/live`, { version_id: v.id }), t("v{n} е на живо.", { n: v.number }))}
         onLoad={(v) => { setSpec({ ...v.spec, days: v.spec.days ?? [] }); setDirty(true); setMsg(t("Черновата е заредена от v{n}. Запазете или публикувайте.", { n: v.number })); }} />
@@ -403,11 +408,16 @@ function SequenceStrip({ spec, seq, byId }: { spec: CampaignSpec; seq: number[];
   );
 }
 
-function Schedule({ spec, owner, idx, editable, onChange }: {
+function Schedule({ spec, owner, idx, editable, onChange, onMove }: {
   spec: CampaignSpec; owner?: TreeNode; idx: TreeIndex; editable: boolean; onChange: (p: Partial<CampaignSpec>) => void;
+  onMove: (to: TreeNode) => void;
 }) {
   // The operator's own ads may play on any client's screens.
   const house = owner?.house ?? false;
+  // Where the campaign could move up to, to reach more sites; the top first.
+  const ups = owner && !house ? idx.chain(owner).slice(0, -1) : [];
+  const [moveTo, setMoveTo] = useState<number | null>(null);
+  const target = ups.find((n) => n.id === moveTo) ?? ups[0];
   const nodes = !owner ? [] : house
     ? (idx.children.get(null) ?? []).filter((n) => !n.house).flatMap((n) => subtree(idx, n))
     : subtree(idx, owner);
@@ -435,6 +445,19 @@ function Schedule({ spec, owner, idx, editable, onChange }: {
       <div className="schedule-grid">
         <fieldset>
           <legend>{t("Излъчва се в")}</legend>
+          {owner && !house && owner.kind !== "client" && (
+            <div className="move-note">
+              <p className="small">{t("Кампанията е на ниво „{name}“ и може да се излъчва само там и под него. Другите обекти на клиента не се виждат тук.", { name: owner.name })}</p>
+              {editable && target && (
+                <div className="inline-form">
+                  <select value={target.id} onChange={(e) => setMoveTo(Number(e.target.value))}>
+                    {ups.map((n) => <option key={n.id} value={n.id}>{idx.label(n)}</option>)}
+                  </select>
+                  <button type="button" onClick={() => onMove(target)}>{t("Премести по-нагоре")}</button>
+                </div>
+              )}
+            </div>
+          )}
           {nodes.length === 0 && <p className="muted small">{t("{n} звена", { n: spec.targets.length })}</p>}
           {nodes.map(({ node, depth }) => (
             <div key={node.id}>

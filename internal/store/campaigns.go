@@ -309,6 +309,28 @@ func (s *Store) DeleteCampaign(ctx context.Context, id int64) error {
 	return err
 }
 
+// MoveCampaign gives campaign id to node to, an ancestor of its node. The
+// media it uses that sit below to move up with it, or the campaign could
+// not use them on its new targets; whatever used them before still can.
+func (s *Store) MoveCampaign(ctx context.Context, id int64, to *Node) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE campaigns SET node_id = ? WHERE id = ?`, to.ID, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE media SET node_id = ?
+		 WHERE id IN (SELECT media_id FROM campaign_media WHERE campaign_id = ?)
+		   AND node_id IN (SELECT id FROM nodes WHERE path LIKE ? AND id != ?)`,
+		to.ID, id, to.Path+"%", to.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 func (s *Store) MediaInUse(ctx context.Context, mediaID int64) (bool, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM campaign_media WHERE media_id = ?`, mediaID).Scan(&n)

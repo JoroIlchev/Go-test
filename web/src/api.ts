@@ -503,6 +503,7 @@ const messages: Record<string, string> = {
   "bad number of sites": "Невалиден брой обекти",
   "targets must be within the campaign's node": "Може да се излъчва само в звеното на кампанията и под него",
   "stop the campaign before deleting it": "Първо спрете кампанията",
+  "a campaign moves up to a node above it": "Кампанията може да се премести само в звено над нея",
   "version is not waiting for approval": "Тази версия вече е прегледана",
   "set both time_from and time_to, or neither": "Задайте и двата часа или нито един",
   "time_from and time_to must differ": "Часовете от и до трябва да са различни",

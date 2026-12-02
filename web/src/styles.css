@@ -128,6 +128,9 @@ button:disabled { opacity: .6; cursor: default; }
 .title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .title-row h3 { margin: 0; }
 .crumbs { color: var(--muted); font-size: 13px; }
+.crumbs strong .link { font-weight: 700; }
+.move-note { background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+.move-note p { margin: 0 0 6px; }
 .pill { font-size: 12px; padding: 2px 9px; border-radius: 99px; background: var(--surface-2); color: var(--muted); display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; }
 .pill.kind-client { background: var(--accent-soft); color: var(--accent); }
 

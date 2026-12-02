@@ -12,6 +12,15 @@ export const campaigns: Record<string, string> = {
   "Кампания, свалена с „Изтегли кампанията“, например от хъба на друг компютър":
     "A campaign saved with “Download the campaign”, for example from the hub on another computer",
   "Внеси от файл": "Import from file",
+  "Внеси от файл в „{name}“": "Import from file into “{name}”",
+  "Ниво": "Level",
+  "Кампания на ниво": "Campaign at level",
+  "Кампанията е на ниво „{name}“ и може да се излъчва само там и под него. Другите обекти на клиента не се виждат тук.":
+    "The campaign is at the “{name}” level and can only play there and below. The client's other sites are not shown here.",
+  "Премести по-нагоре": "Move up",
+  "Кампанията е преместена в „{name}“. Отметнете къде да се излъчва и публикувайте.":
+    "The campaign moved to “{name}”. Tick where it plays and publish.",
+  "Кампанията може да се премести само в звено над нея": "A campaign can only move to a node above it",
   "Внасяне… {p}%": "Importing… {p}%",
   "Няма кампании.": "No campaigns.",
   "Кампания": "Campaign",
