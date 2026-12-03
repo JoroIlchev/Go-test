@@ -18,7 +18,7 @@
     <string name="paired">Устройството е свързано</string>
     <string name="no_name">Без име</string>
     <string name="waiting">Очаква съдържание</string>
-    <string name="about">Устройство %1$s · версия %2$s</string>
+    <string name="about">Плейър PEG-%1$s · версия %2$s</string>
     <string name="hub_label">Адрес на хъба</string>
     <string name="settings_title">Настройки на Marquee Player</string>
     <string name="save">Запази</string>

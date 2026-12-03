@@ -67,10 +67,13 @@ export interface Device {
   next_check_at: string | null;
   offline_since: string | null;
   info?: DeviceInfo; // Marquee Player only
+  /** The device's number ("PEG-E76ECFFF"), as its settings screen shows it. */
+  player?: string;
 }
 
 /** What Marquee Player reports about its device; 0 / "" = unknown. */
 export interface DeviceInfo {
+  /** Empty for clients: they see the device by its number only. */
   manufacturer: string;
   model: string;
   android: string;

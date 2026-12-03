@@ -62,11 +62,12 @@ export function PendingPanel({ idx, pending, hubUrl, serverTime, onChange, onSel
         <h3>{t("Обадили се устройства")}</h3>
         {pending.length === 0 ? <p className="muted">{t("Няма чакащи устройства.")}</p> : (
           <table className="table">
-            <thead><tr><th>{t("Код")}</th><th>{t("Име от плейъра")}</th><th>IP</th><th>{t("Първо обаждане")}</th><th>{t("Последно")}</th><th /></tr></thead>
+            <thead><tr><th>{t("Код")}</th><th>{t("Плейър")}</th><th>{t("Име от плейъра")}</th><th>IP</th><th>{t("Първо обаждане")}</th><th>{t("Последно")}</th><th /></tr></thead>
             <tbody>
               {pending.map((d) => (
                 <tr key={d.id}>
                   <td className="mono strong">{d.pairing_code}</td>
+                  <td className="mono">{d.player || "—"}</td>
                   <td>{d.name || "—"}</td>
                   <td>{d.last_ip}</td>
                   <td className="muted">{ago(d.created_at, serverTime)}</td>

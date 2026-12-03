@@ -234,7 +234,7 @@ class MainActivity : Activity(), Syncer.Listener {
             setSingleLine()
         }
         val about = TextView(this).apply {
-            text = tr(R.string.about, settings.deviceId.take(8), BuildConfig.VERSION_NAME)
+            text = tr(R.string.about, settings.deviceId.take(8).uppercase(), BuildConfig.VERSION_NAME)
             alpha = 0.7f
             setPadding(0, pad / 2, 0, 0)
         }

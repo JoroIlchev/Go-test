@@ -16,7 +16,7 @@
     <string name="paired">The device is paired</string>
     <string name="no_name">No name</string>
     <string name="waiting">Waiting for content</string>
-    <string name="about">Device %1$s · version %2$s</string>
+    <string name="about">Player PEG-%1$s · version %2$s</string>
     <string name="hub_label">Hub address</string>
     <string name="settings_title">Marquee Player settings</string>
     <string name="save">Save</string>

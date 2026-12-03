@@ -39,12 +39,13 @@ export function DevicePanel({ me, idx, device: d, serverTime, playerApp, onChang
           {d.offline_since && <><dt>{t("Офлайн")}</dt><dd className="error-text">{t("не провери в {time}", { time: new Date(d.offline_since).toLocaleString(locale()) })}</dd></>}
           {d.next_check_at && !d.offline_since && <><dt>{t("Следваща проверка")}</dt><dd>{new Date(d.next_check_at).toLocaleString(locale())}</dd></>}
           <dt>IP</dt><dd>{d.last_ip || "—"}</dd>
-          <dt>{t("Плейър")}</dt><dd className="mono small">{d.user_agent || "—"}</dd>
+          {d.player && <><dt>{t("Плейър")}</dt><dd className="mono strong">{d.player}</dd></>}
+          {isStaff(me) && <><dt>{t("Програма")}</dt><dd className="mono small">{d.user_agent || "—"}</dd></>}
           <dt>{t("Добавено")}</dt><dd>{new Date(d.created_at).toLocaleString(locale())}</dd>
         </dl>
       </div>
 
-      {d.info && <Hardware info={d.info} playerApp={playerApp} />}
+      {d.info && <Hardware info={d.info} playerApp={playerApp} staff={isStaff(me)} />}
 
       {isStaff(me) ? <DeviceSettings d={d} idx={idx} onChange={onChange} /> : (
         <p className="muted">{t("Настройките на устройството се управляват от оператора на системата.")}</p>
@@ -53,7 +54,7 @@ export function DevicePanel({ me, idx, device: d, serverTime, playerApp, onChang
   );
 }
 
-function Hardware({ info: i, playerApp }: { info: DeviceInfo; playerApp?: string }) {
+function Hardware({ info: i, playerApp, staff }: { info: DeviceInfo; playerApp?: string; staff: boolean }) {
   const behind = !!playerApp && !!i.app && i.app !== playerApp;
   const days = Math.floor(i.uptime_s / 86400);
   const hours = Math.floor((i.uptime_s % 86400) / 3600);
@@ -61,14 +62,15 @@ function Hardware({ info: i, playerApp }: { info: DeviceInfo; playerApp?: string
     <div className="card">
       <h3>{t("Устройство")}</h3>
       <dl className="facts">
-        <dt>{t("Модел")}</dt><dd>{[i.manufacturer, i.model].filter(Boolean).join(" ") || "—"}{i.tv && <span className="muted"> · {t("телевизор")}</span>}</dd>
+        {staff && <><dt>{t("Хардуер")}</dt><dd>{[i.manufacturer, i.model].filter(Boolean).join(" ") || "—"} <span className="muted small">({t("вижда се само от вас")})</span></dd></>}
+        {i.tv && <><dt>{t("Вид")}</dt><dd>{t("телевизор")}</dd></>}
         <dt>Android</dt><dd>{i.android || "—"}</dd>
         <dt>{t("Екран")}</dt><dd>{i.screen_w && i.screen_h ? `${i.screen_w}×${i.screen_h}, ${i.screen_w >= i.screen_h ? t("хоризонтален") : t("вертикален")}` : "—"}</dd>
         <dt>{t("Видео до")}</dt><dd>{i.video_max_w ? `${i.video_max_w}×${i.video_max_h}${i.hevc ? t(", и H.265") : t(", само H.264")}` : "—"}</dd>
         <dt>{t("Свободно място")}</dt><dd>{i.total_bytes ? t("{free} от {total}", { free: formatBytes(i.free_bytes), total: formatBytes(i.total_bytes) }) : "—"}</dd>
         <dt>{t("Локален IP")}</dt><dd>{i.local_ip || "—"}</dd>
         <dt>{t("Работи от")}</dt><dd>{i.uptime_s ? (days ? t("{days} дни {hours} ч", { days, hours }) : t("{hours} ч", { hours })) : "—"}</dd>
-        <dt>{t("Плейър")}</dt><dd>Marquee Player {i.app}
+        <dt>{t("Версия")}</dt><dd>Marquee Player {i.app}
           {playerApp && (behind
             ? <> <span className="tag warn">{t("на хъба е {version}, ще се обнови", { version: playerApp })}</span></>
             : <span className="muted"> · {t("актуална")}</span>)}</dd>

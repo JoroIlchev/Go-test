@@ -121,4 +121,8 @@ export const devices: Record<string, string> = {
   "минути след всеки час": "minutes after each time",
   "(за да не теглят всички в една секунда)": "(so they do not all download in the same second)",
   "Отказ": "Cancel",
+  "Програма": "Software",
+  "Хардуер": "Hardware",
+  "вижда се само от вас": "only you see this",
+  "Вид": "Kind",
 };

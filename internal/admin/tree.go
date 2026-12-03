@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"marquee/internal/auth"
@@ -48,6 +49,20 @@ type deviceDTO struct {
 	OfflineSince *string `json:"offline_since"`
 	// What Marquee Player reported; absent for other players.
 	Info *store.DeviceInfo `json:"info,omitempty"`
+	// Player is the device's number, PEG- and the start of the id it made
+	// for itself, as its settings screen shows it.
+	Player string `json:"player,omitempty"`
+}
+
+// PlayerPrefix starts every device number.
+const PlayerPrefix = "PEG-"
+
+// playerNumber is the device's number from the id it made for itself.
+func playerNumber(uuid string) string {
+	if len(uuid) < 8 {
+		return ""
+	}
+	return PlayerPrefix + strings.ToUpper(uuid[:8])
 }
 
 func toNodeDTO(n *store.Node) nodeDTO {
@@ -67,6 +82,16 @@ func toDeviceDTO(d *store.Device, u *store.User, publicURL string) deviceDTO {
 	}
 	if d.NodeID.Valid {
 		out.NodeID = &d.NodeID.Int64
+	}
+	if d.UUID.Valid {
+		out.Player = playerNumber(d.UUID.String)
+	}
+	// Clients see the device by its number, not whose hardware or software it is.
+	if !auth.Staff(u) {
+		out.UserAgent = ""
+		if out.Info != nil {
+			out.Info.Manufacturer, out.Info.Model = "", ""
+		}
 	}
 	if d.LastSeenAt.Valid {
 		out.LastSeenAt = &d.LastSeenAt.String
