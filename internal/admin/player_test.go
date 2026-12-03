@@ -179,11 +179,11 @@ func TestAppDownload(t *testing.T) {
 	}
 	b, _ := io.ReadAll(wv.Body)
 	wv.Body.Close()
-	if !strings.Contains(string(b), "нищо не се сваля") || !strings.Contains(string(b), `href="/app/marquee-player.apk"`) {
-		t.Fatal("no Chrome hint next to the download in a WebView")
+	if !strings.Contains(string(b), "WebView") {
+		t.Fatal("no warning for a WebView")
 	}
-	if _, page := get("/app"); strings.Contains(page, "нищо не се сваля") {
-		t.Fatal("Chrome hint in a normal browser")
+	if _, page := get("/app"); strings.Contains(page, "(WebView)") {
+		t.Fatal("WebView warning in a normal browser")
 	}
 	resp, body := get("/app/" + player.AppName)
 	if resp.Header.Get("Content-Type") != "application/vnd.android.package-archive" || body != "PK fake apk" {

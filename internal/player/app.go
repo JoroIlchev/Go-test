@@ -59,9 +59,9 @@ func pageLang(w http.ResponseWriter, r *http.Request) string {
 	return "bg"
 }
 
-// isWebView spots pages opened inside an app's WebView. Some of those ignore
-// downloads, but the built-in browsers of many TV boxes are WebViews too and
-// download fine, so the page only hints at Chrome below the button.
+// isWebView spots pages opened inside an app's WebView (such as the
+// "WebView Browser Tester" on emulators) rather than a browser: those ignore
+// downloads, so the button would silently do nothing.
 func isWebView(ua string) bool {
 	return strings.Contains(ua, "; wv)")
 }
@@ -116,11 +116,13 @@ code{background:#2b2142;color:#c4b5fd;padding:2px 8px;border-radius:6px;font-siz
 <nav class="langs"><a href="?lang=bg"{{if eq .Lang "bg"}} class="on"{{end}}>БГ</a><a href="?lang=en"{{if eq .Lang "en"}} class="on"{{end}}>EN</a></nav>
 </header>
 <h1>{{.T.title}}</h1>
+{{if .WebView}}
+<p class="warn">{{.T.webview}} <code>{{.Hub}}/app</code> {{.T.webview2}}<br>{{.T.usb}}</p>
+{{end}}
 {{if .Ready}}
 <a class="dl" href="/app/marquee-player.apk">{{.T.download}}</a>
 {{if .Version}}<div class="ver">{{.T.version}} <b>{{.Version}}</b></div>{{end}}
 <div class="muted">{{.Size}} · {{.T.from}} {{.Date}} · {{.T.android}}</div>
-{{if .WebView}}<p class="muted">{{.T.webview}} <code>{{.Hub}}/app</code> {{.T.webview2}}</p>{{end}}
 {{else}}
 <p class="warn">{{.T.missing}}</p>
 {{end}}
@@ -142,8 +144,9 @@ code{background:#2b2142;color:#c4b5fd;padding:2px 8px;border-radius:6px;font-siz
 var appTexts = map[string]map[string]template.HTML{
 	"bg": {
 		"title":    "Marquee Player за Android",
-		"webview":  "Ако след натискане на бутона нищо не се сваля, отворете адреса",
-		"webview2": "в <b>Chrome</b>.",
+		"webview":  "Тази страница е отворена в приложение, което не може да сваля файлове (WebView). Отворете адреса",
+		"webview2": "в <b>Chrome</b> или в друг браузър на устройството.",
+		"usb":      "Няма друг браузър? Свалете файла на компютър от същия адрес, копирайте го на флашка, сложете я в устройството и го отворете с файловия мениджър.",
 		"download": "Свали плейъра",
 		"version":  "Актуална версия, която плейърите ще получат:",
 		"from":     "от",
@@ -162,8 +165,9 @@ var appTexts = map[string]map[string]template.HTML{
 	},
 	"en": {
 		"title":    "Marquee Player for Android",
-		"webview":  "If nothing downloads after pressing the button, open",
-		"webview2": "in <b>Chrome</b>.",
+		"webview":  "This page is open in an app that cannot download files (WebView). Open",
+		"webview2": "in <b>Chrome</b> or another browser on the device.",
+		"usb":      "No other browser? Download the file on a computer from the same address, copy it to a USB stick, plug it into the device and open it with the file manager.",
 		"download": "Download the player",
 		"version":  "Current version players will receive:",
 		"from":     "from",
