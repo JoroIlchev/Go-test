@@ -34,6 +34,23 @@ export type Selection =
   | { type: "trusted" }
   | null;
 
+const withId = ["node", "device", "campaign"];
+const plain = ["pending", "screens", "approvals", "new-client", "settings", "billing", "logs", "team", "trusted"];
+
+/** The page's address for a selection ("#/device/12"), so the browser's Back
+ *  and Forward move within the admin and a reload stays where it was. */
+function toHash(s: Selection): string {
+  if (!s) return "";
+  return "#/" + s.type + ("id" in s ? "/" + s.id : "");
+}
+
+function fromHash(hash: string): Selection {
+  const [type, id] = hash.replace(/^#\/?/, "").split("/");
+  if (withId.includes(type) && /^\d+$/.test(id ?? "")) return { type, id: Number(id) } as Selection;
+  if (plain.includes(type)) return { type } as Selection;
+  return null;
+}
+
 export function App() {
   const [me, setMe] = useState<User | null | undefined>(undefined);
   useLang(); // the whole admin re-renders in the new language
@@ -57,10 +74,25 @@ function Shell({ me, onMe, onLogout }: { me: User; onMe: (u: User) => void; onLo
   const [tree, setTree] = useState<Tree | null>(null);
   const [pending, setPending] = useState<Device[]>([]);
   const [approvals, setApprovals] = useState<Approval[]>([]);
-  const [sel, setSelection] = useState<Selection>(null);
+  const [sel, setSelection] = useState<Selection>(() => fromHash(location.hash));
   // On a phone the tree is a drawer: open until something is picked.
-  const [menu, setMenu] = useState(true);
-  const setSel = useCallback((s: Selection) => { setSelection(s); setMenu(false); }, []);
+  const [menu, setMenu] = useState(() => fromHash(location.hash) === null);
+  const setSel = useCallback((s: Selection) => {
+    setSelection(s);
+    setMenu(false);
+    // Every page opened is a step of the browser's history.
+    const h = toHash(s);
+    if (h !== location.hash) history.pushState(null, "", h || location.pathname + location.search);
+  }, []);
+  useEffect(() => {
+    const back = () => {
+      const s = fromHash(location.hash);
+      setSelection(s);
+      setMenu(s === null);
+    };
+    window.addEventListener("popstate", back);
+    return () => window.removeEventListener("popstate", back);
+  }, []);
 
   const staff = isStaff(me);
   const reload = useCallback(async () => {
