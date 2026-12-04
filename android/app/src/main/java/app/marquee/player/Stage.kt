@@ -48,8 +48,9 @@ class Stage(
     // Black behind letterboxed pictures, so a stopped video never shows through.
     private val pictures = List(2) { ImageView(context).apply { alpha = 0f; setBackgroundColor(Color.BLACK) } }
     private var front = 0
-    // The playlist's part of the screen: all of it, or the rest beside a side zone.
-    private val area = FrameLayout(context)
+    // The side zone and the clock join the screen only for a campaign that has
+    // them: with nothing else around it the video stays the only view beside
+    // the pictures, as some boxes need to show it without green flashes.
     private val side = ZoneView(context, decoder, ::decode, fileOf)
     private val clockView = ClockView(context, clock)
     private var zone: Zone? = null
@@ -66,11 +67,8 @@ class Stage(
     private val screenH = context.resources.displayMetrics.heightPixels
 
     init {
-        area.addView(videoView, FrameLayout.LayoutParams(-1, -1))
-        pictures.forEach { area.addView(it, FrameLayout.LayoutParams(-1, -1)) }
-        view.addView(area, FrameLayout.LayoutParams(-1, -1))
-        view.addView(side.view, FrameLayout.LayoutParams(0, 0))
-        view.addView(clockView.view, FrameLayout.LayoutParams(-2, -2))
+        view.addView(videoView, FrameLayout.LayoutParams(-1, -1))
+        pictures.forEach { view.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         video.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 // The video is on screen: let the picture above it go.
@@ -196,8 +194,8 @@ class Stage(
         zone = z
         side.show(z)
         if (z == null) {
-            area.layoutParams = FrameLayout.LayoutParams(-1, -1)
-            side.view.layoutParams = FrameLayout.LayoutParams(0, 0)
+            playlistIn { FrameLayout.LayoutParams(-1, -1) }
+            view.removeView(side.view)
             return
         }
         val w = view.width.takeIf { it > 0 } ?: screenW
@@ -210,16 +208,27 @@ class Stage(
             "bottom" -> Gravity.BOTTOM to Gravity.TOP
             else -> Gravity.END to Gravity.START
         }
-        side.view.layoutParams = if (across) FrameLayout.LayoutParams(size, -1, zoneGravity)
+        val zoneParams = if (across) FrameLayout.LayoutParams(size, -1, zoneGravity)
         else FrameLayout.LayoutParams(-1, size, zoneGravity)
-        area.layoutParams = if (across) FrameLayout.LayoutParams(w - size, -1, areaGravity)
-        else FrameLayout.LayoutParams(-1, h - size, areaGravity)
+        if (side.view.parent == null) view.addView(side.view, zoneParams) else side.view.layoutParams = zoneParams
+        playlistIn {
+            if (across) FrameLayout.LayoutParams(w - size, -1, areaGravity)
+            else FrameLayout.LayoutParams(-1, h - size, areaGravity)
+        }
+    }
+
+    /** Puts the video and the pictures in the playlist's part of the screen. */
+    private fun playlistIn(params: () -> FrameLayout.LayoutParams) {
+        videoView.layoutParams = params()
+        pictures.forEach { it.layoutParams = params() }
     }
 
     private fun showClock(c: Clock?) {
         val m = manifest
+        if (c != null && clockView.view.parent == null) view.addView(clockView.view, FrameLayout.LayoutParams(-2, -2))
         clockView.show(c, m?.timezone.orEmpty(), m?.lang.orEmpty(),
             view.width.takeIf { it > 0 } ?: screenW, view.height.takeIf { it > 0 } ?: screenH)
+        if (c == null) view.removeView(clockView.view)
     }
 
     private fun isPicture(it: Item) = manifest?.files?.firstOrNull { f -> f.name == it.file }?.kind != "video"
@@ -243,6 +252,7 @@ class Stage(
                 pic.setImageBitmap(bmp)
                 pic.alpha = 0f
                 pic.bringToFront()
+                if (clockView.view.parent != null) clockView.view.bringToFront()
                 pic.animate().alpha(1f).setDuration(FADE_MS).withEndAction {
                     if (g != generation) return@withEndAction
                     back.alpha = 0f
