@@ -102,23 +102,48 @@ class MainActivity : Activity(), Syncer.Listener {
         hub = h
         val s = Syncer(this, h, this)
         syncer = s
-        val st = Stage(this, h::now, s::file) { on -> playing = on; render() }
-        stage = st
-        root.addView(st.view, 0, FrameLayout.LayoutParams(-1, -1))
         manifest = s.cached()
-        manifest?.let { st.show(it) }
-        render()
+        newStage()
         s.start()
     }
 
     private fun stop() {
         syncer?.stop()
         syncer = null
+        dropStage()
+    }
+
+    /** Builds the stage afresh and plays what the manifest says now. */
+    private fun newStage() {
+        val h = hub ?: return
+        val s = syncer ?: return
+        val st = Stage(this, h::now, s::file) { on -> playing = on; render() }
+        stage = st
+        root.addView(st.view, 0, FrameLayout.LayoutParams(-1, -1))
+        manifest?.let { st.show(it) }
+        render()
+    }
+
+    private fun dropStage() {
         stage?.let {
             it.release()
             root.removeView(it.view)
         }
         stage = null
+        playing = false
+    }
+
+    // Away from the screen (Android's settings, another app) nothing plays:
+    // a video going on without its surface comes back as green flashes on
+    // some boxes. Back on the screen the stage starts clean; syncing goes on.
+    override fun onStart() {
+        super.onStart()
+        if (stage == null) newStage()
+    }
+
+    override fun onStop() {
+        dropStage()
+        super.onStop()
     }
 
     override fun onDestroy() {

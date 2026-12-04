@@ -118,6 +118,7 @@ class Stage(
     }
 
     fun release() {
+        generation++ // a picture still decoding finds nothing to do
         main.removeCallbacksAndMessages(null)
         side.release()
         clockView.release()

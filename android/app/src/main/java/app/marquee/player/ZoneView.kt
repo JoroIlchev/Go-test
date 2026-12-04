@@ -52,7 +52,10 @@ class ZoneView(
         if (zone != null && !showing) next()
     }
 
-    fun release() = main.removeCallbacksAndMessages(null)
+    fun release() {
+        generation++ // a picture still decoding finds nothing to do
+        main.removeCallbacksAndMessages(null)
+    }
 
     private fun next() {
         val g = ++generation
