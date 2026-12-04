@@ -21,6 +21,7 @@
     <string name="settings_title">Marquee Player settings</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
+    <string name="to_android">Go to the Android home screen</string>
     <string name="exit">Exit to Android settings</string>
     <string name="home_settings">Change the home screen</string>
     <string name="perm_title">Permissions needed</string>

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Bundle
@@ -50,6 +51,8 @@ class MainActivity : Activity(), Syncer.Listener {
     private var firstBack = 0L
     /** "Later" on the permissions question holds until the next start. */
     private var permsLater = false
+    /** Gone to Android's home screen settings: back from there, go to the home screen chosen. */
+    private var choosingHome = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -138,6 +141,12 @@ class MainActivity : Activity(), Syncer.Listener {
     // some boxes. Back on the screen the stage starts clean; syncing goes on.
     override fun onStart() {
         super.onStart()
+        // Back from choosing another home screen comes here, not to it: go there.
+        if (choosingHome) {
+            choosingHome = false
+            val chosen = defaultHome()
+            if (chosen != null && chosen != packageName && chosen != "android" && toHome(chosen)) return
+        }
         if (stage == null) newStage()
     }
 
@@ -271,6 +280,7 @@ class MainActivity : Activity(), Syncer.Listener {
             addView(about)
             if (!Perms.canStartItself(this@MainActivity)) addView(action(R.string.allow_start) { Perms.allowStart(this@MainActivity) })
             if (!Perms.canInstall(this@MainActivity)) addView(action(R.string.allow_install) { Perms.allowInstall(this@MainActivity) })
+            if (otherHomes().isNotEmpty()) addView(action(R.string.to_android) { toHome(otherHomes().first()) })
             addView(leaveButton(R.string.exit, android.provider.Settings.ACTION_SETTINGS))
             addView(leaveButton(R.string.home_settings, android.provider.Settings.ACTION_HOME_SETTINGS))
         }
@@ -294,11 +304,33 @@ class MainActivity : Activity(), Syncer.Listener {
     /** The player is the home screen, so Home brings it back: these open
      *  Android's settings (Wi-Fi, apps) or let another home screen take over. */
     private fun leaveButton(label: Int, action: String) = action(label) {
+        choosingHome = action == android.provider.Settings.ACTION_HOME_SETTINGS
         try {
             startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: ActivityNotFoundException) {
             startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
+    }
+
+    private fun homeIntent() = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+
+    /** The package of the home screen Android starts on Home; "android" while it would ask. */
+    private fun defaultHome(): String? =
+        packageManager.resolveActivity(homeIntent(), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+
+    /** Home screens other than the player, the device's own first. */
+    private fun otherHomes(): List<String> = packageManager.queryIntentActivities(homeIntent(), 0)
+        .filter { it.activityInfo.packageName != packageName }
+        .sortedByDescending { it.activityInfo.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 }
+        .map { it.activityInfo.packageName }
+        .distinct()
+
+    /** Opens that home screen once; the player stays the home screen if it is one. */
+    private fun toHome(pkg: String): Boolean = try {
+        startActivity(homeIntent().setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    } catch (e: ActivityNotFoundException) {
+        false
     }
 
     private fun action(label: Int, run: () -> Unit) = Button(this).apply {
