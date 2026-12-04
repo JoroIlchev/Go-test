@@ -18,7 +18,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -242,62 +241,15 @@ func (h *Handler) campaignIndex(ctx context.Context, site *store.Node, device in
 	}
 	body, included = b.Build(now, playables, media)
 	for _, id := range included {
-		labels = append(labels, labelOf[id])
+		labels = append(labels, labelOf[id].String())
 	}
 	return body, included, labels, nil
 }
 
-// live resolves the live campaign versions targeting the site or one of its
-// ancestors, the media they use and a label per version for the log.
-func (h *Handler) live(ctx context.Context, site *store.Node, device int64) ([]campaign.Playable, map[int64]*store.Media, map[int64]string, error) {
-	onPath := map[int64]bool{}
-	for _, id := range site.AncestorIDs() {
-		onPath[id] = true
-	}
-	campaigns, versions, err := h.store.LiveCampaigns(ctx, site.ClientID)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	names := map[int64]string{}
-	for _, c := range campaigns {
-		names[c.ID] = c.Name
-	}
-	labelOf := map[int64]string{}
-	var playables []campaign.Playable
-	var mediaIDs []int64
-	for _, v := range versions {
-		spec, err := campaign.ParseSpec(v.Spec)
-		if err != nil {
-			h.log.Warn("Повредена кампания, пропуска се", "версия", v.ID, "грешка", err)
-			continue
-		}
-		targeted := slices.Contains(spec.Devices, device)
-		for _, t := range spec.Targets {
-			if onPath[t] {
-				targeted = true
-				break
-			}
-		}
-		if !targeted {
-			continue
-		}
-		rule, err := spec.Rule(h.cfg.Loc)
-		if err != nil {
-			h.log.Warn("Невалиден график на кампания, пропуска се", "версия", v.ID, "грешка", err)
-			continue
-		}
-		playables = append(playables, campaign.Playable{VersionID: v.ID, Spec: spec, Rule: rule})
-		mediaIDs = append(mediaIDs, spec.MediaIDs()...)
-		labelOf[v.ID] = fmt.Sprintf("%s v%d", names[v.CampaignID], v.Number)
-	}
-	if len(playables) == 0 {
-		return nil, nil, nil, nil
-	}
-	media, err := h.store.MediaByIDs(ctx, mediaIDs)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	return playables, media, labelOf, nil
+// live resolves the live campaign versions targeting the site, one of its
+// ancestors or the device, the media they use and a label per version.
+func (h *Handler) live(ctx context.Context, site *store.Node, device int64) ([]campaign.Playable, map[int64]*store.Media, map[int64]campaign.Label, error) {
+	return campaign.Live(ctx, h.store, h.cfg.Loc, site, device, h.log.Warn)
 }
 
 // requestBase is the address the device used to reach us. Media URLs built

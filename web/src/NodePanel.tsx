@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api, errorText, type Device, type Kind, type TreeNode, type User } from "./api";
+import { api, errorText, type Device, type DeviceContent, type Kind, type TreeNode, type User } from "./api";
 import { ago, deviceState, isAdminOf, kindLabel, type TreeIndex, isStaff } from "./model";
 import type { Selection } from "./App";
 import { UsersSection } from "./UsersSection";
@@ -9,6 +9,7 @@ import { PollCard } from "./PollCard";
 import { BrandCard } from "./BrandCard";
 import { EmergencyCard } from "./EmergencyCard";
 import { PlanCard } from "./PlanCard";
+import { ContentSummary, useNodeContent } from "./DeviceContent";
 import { t } from "./i18n";
 
 interface Props {
@@ -31,6 +32,7 @@ export function NodePanel({ me, idx, node, serverTime, onChange, onSelect }: Pro
   const canDelete = me.is_super || (grows && parent !== undefined && isAdminOf(me, parent, idx));
   const children = idx.children.get(node.id) ?? [];
   const devices = idx.devicesUnder(node);
+  const content = useNodeContent(node.id, serverTime);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"overview" | "campaigns" | "media">(node.house ? "campaigns" : "overview");
 
@@ -119,7 +121,7 @@ export function NodePanel({ me, idx, node, serverTime, onChange, onSelect }: Pro
 
       <div className="card">
         <h3>{t("Устройства")} {devices.length > 0 && <span className="muted">({devices.length})</span>}</h3>
-        <DeviceTable devices={devices} idx={idx} showSite={node.kind !== "site"} serverTime={serverTime} onSelect={onSelect} />
+        <DeviceTable devices={devices} idx={idx} showSite={node.kind !== "site"} serverTime={serverTime} onSelect={onSelect} content={content} />
         {staff && node.kind === "site" && <AddLinkDevice site={node} onChange={onChange} onSelect={onSelect} />}
       </div>
 
@@ -155,14 +157,16 @@ const stateLabel = {
   get never() { return t("не се е свързвало"); },
 };
 
-export function DeviceTable({ devices, idx, showSite, serverTime, onSelect }: {
+export function DeviceTable({ devices, idx, showSite, serverTime, onSelect, content }: {
   devices: Device[]; idx: TreeIndex; showSite: boolean; serverTime: string; onSelect: (s: Selection) => void;
+  /** Adds the column on whether each screen has got its campaigns. */
+  content?: Map<number, DeviceContent>;
 }) {
   if (devices.length === 0) return <p className="muted">{t("Няма устройства.")}</p>;
   return (
     <table className="table">
       <thead>
-        <tr><th>{t("Устройство")}</th>{showSite && <th>{t("Обект")}</th>}<th>{t("Състояние")}</th><th>{t("Последно")}</th></tr>
+        <tr><th>{t("Устройство")}</th>{showSite && <th>{t("Обект")}</th>}<th>{t("Състояние")}</th><th>{t("Последно")}</th>{content && <th>{t("Съдържание")}</th>}</tr>
       </thead>
       <tbody>
         {devices.map((d) => {
@@ -174,6 +178,7 @@ export function DeviceTable({ devices, idx, showSite, serverTime, onSelect }: {
               {showSite && <td>{site?.name}</td>}
               <td><span className={"dot " + st} /> {stateLabel[st]}</td>
               <td className="muted">{ago(d.last_seen_at, serverTime)}</td>
+              {content && <td>{d.status === "active" && d.node_id !== null ? <ContentSummary c={content.get(d.id)} /> : <span className="muted">—</span>}</td>}
             </tr>
           );
         })}

@@ -33,6 +33,16 @@ type DeviceInfo struct {
 	// Android 8+: may install the updates the hub offers.
 	Installs *bool `json:"installs,omitempty"`
 	TV       bool  `json:"tv,omitempty"`
+	// Set by the hub from the sync: the content version the player plays.
+	Content string `json:"content,omitempty"`
+	// How many of that content's files the player has downloaded; nil from
+	// players that do not say.
+	Files *FileCount `json:"files,omitempty"`
+}
+
+type FileCount struct {
+	Ready int `json:"ready"`
+	Total int `json:"total"`
 }
 
 // ParsedInfo decodes what Marquee Player reported; nil for other players and unknown data.

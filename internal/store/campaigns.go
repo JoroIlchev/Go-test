@@ -365,8 +365,8 @@ func (s *Store) SetServedVersions(ctx context.Context, deviceID int64, versionID
 		parts[i] = strconv.FormatInt(id, 10)
 	}
 	v := "," + strings.Join(parts, ",") + ","
-	res, err := s.db.ExecContext(ctx, `UPDATE devices SET served_versions = ? WHERE id = ? AND served_versions != ?`,
-		v, deviceID, v)
+	res, err := s.db.ExecContext(ctx, `UPDATE devices SET served_versions = ?, served_at = ? WHERE id = ? AND served_versions != ?`,
+		v, now(), deviceID, v)
 	if err != nil {
 		return false, err
 	}

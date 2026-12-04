@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import org.json.JSONObject
 
 /** Keeps the manifest and the files fresh: syncs with the hub in a loop and
  *  downloads what the manifest needs. Everything survives a restart without
@@ -38,6 +39,8 @@ class Syncer(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
     private var downloads: Job? = null
+    /** Files of the current manifest on disk, and how many it has: the hub shows it. */
+    @Volatile private var files: Pair<Int, Int>? = null
 
     fun file(name: String) = File(media, name)
 
@@ -57,7 +60,9 @@ class Syncer(
             while (isActive) {
                 try {
                     // The first call answers at once, so a fresh start reports itself quickly.
-                    val (m, raw) = hub.sync(info.toJson(), version, wait = version.isNotEmpty())
+                    val report = info.toJson()
+                    files?.let { (ready, total) -> report.put("files", JSONObject().put("ready", ready).put("total", total)) }
+                    val (m, raw) = hub.sync(report, version, wait = version.isNotEmpty())
                     post { listener.onConnection(Connection.OK) }
                     backoff = 5_000L
                     if (m.version != version) {
@@ -100,6 +105,7 @@ class Syncer(
                         }
                     }
                     val ready = m.files.count { file(it.name).exists() }
+                    files = ready to m.files.size
                     post { listener.onFiles(ready, m.files.size) }
                     if (!isActive) return@launch
                 }

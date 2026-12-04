@@ -50,6 +50,16 @@ export interface TreeNode {
   house?: boolean;
 }
 
+/** A screen's campaigns for now, today and tomorrow, and whether it got them. */
+export interface DeviceContent {
+  device_id: number;
+  campaigns: { id?: number; name?: string; number: number; house?: boolean; received: boolean }[];
+  /** When the screen last got new content. */
+  served_at?: string;
+  /** Files the player has downloaded; absent from other players. */
+  files?: { ready: number; total: number };
+}
+
 export interface Device {
   id: number;
   node_id: number | null;

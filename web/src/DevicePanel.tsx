@@ -3,6 +3,7 @@ import { api, errorText, type Device, type DeviceInfo, type User } from "./api";
 import { ago, deviceState, formatBytes, type TreeIndex, isStaff } from "./model";
 import type { Selection } from "./App";
 import { Breadcrumb } from "./NodePanel";
+import { DeviceContentCard, useNodeContent } from "./DeviceContent";
 import { locale, t } from "./i18n";
 
 interface Props {
@@ -18,6 +19,7 @@ interface Props {
 export function DevicePanel({ me, idx, device: d, serverTime, playerApp, onChange, onSelect }: Props) {
   const site = d.node_id !== null ? idx.byId.get(d.node_id) : undefined;
   const st = deviceState(d, serverTime);
+  const content = useNodeContent(d.status === "active" ? d.node_id : null, serverTime);
 
   return (
     <section>
@@ -44,6 +46,8 @@ export function DevicePanel({ me, idx, device: d, serverTime, playerApp, onChang
           <dt>{t("Добавено")}</dt><dd>{new Date(d.created_at).toLocaleString(locale())}</dd>
         </dl>
       </div>
+
+      {d.status === "active" && <DeviceContentCard c={content?.get(d.id)} serverTime={serverTime} onSelect={onSelect} />}
 
       {d.info && <Hardware info={d.info} playerApp={playerApp} staff={isStaff(me)} />}
 

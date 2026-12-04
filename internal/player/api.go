@@ -110,7 +110,8 @@ func (h *Handler) sync(w http.ResponseWriter, r *http.Request) {
 	ua := playerAgent(in.Info)
 	d, err := h.store.DeviceByUUID(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
-		name := strings.TrimSpace(in.Info.Manufacturer + " " + in.Info.Model)
+		// Named by its number, not its hardware: clients see the name.
+		name := store.PlayerNumber(id)
 		if d, err = h.store.RegisterDevice(ctx, id, name, ua, clientIP(r)); err == nil {
 			h.log.Info("Ново устройство чака свързване", "код", d.PairingCode, "име", name, "ip", clientIP(r))
 		}
@@ -122,6 +123,7 @@ func (h *Handler) sync(w http.ResponseWriter, r *http.Request) {
 	if err := h.store.TouchDevice(ctx, d.ID, ua, clientIP(r)); err != nil {
 		h.log.Warn("Посещението на устройството не се записа", "устройство", d.ID, "грешка", err)
 	}
+	in.Info.Content = in.Version
 	if err := h.store.SetDeviceInfo(ctx, d.ID, in.Info); err != nil {
 		h.log.Warn("Данните на устройството не се записаха", "устройство", d.ID, "грешка", err)
 	}
@@ -239,7 +241,7 @@ func (h *Handler) manifest(ctx context.Context, r *http.Request, d *store.Device
 	if changed {
 		var labels []string
 		for _, id := range versions {
-			labels = append(labels, labelOf[id])
+			labels = append(labels, labelOf[id].String())
 		}
 		what := strings.Join(labels, ", ")
 		if what == "" {
