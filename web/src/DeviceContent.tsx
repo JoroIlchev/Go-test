@@ -27,7 +27,7 @@ function downloading(c: DeviceContent) {
   return !!c.files && c.files.ready < c.files.total;
 }
 
-const downloadErrors: Record<DownloadError, string> = {
+export const downloadErrors: Record<DownloadError, string> = {
   no_space: "няма място на устройството",
   network: "връзката прекъсва, продължава при следващия опит",
   hub: "хъбът не даде файла, опитва пак",

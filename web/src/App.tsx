@@ -13,6 +13,7 @@ import { NodePanel } from "./NodePanel";
 import { DevicePanel } from "./DevicePanel";
 import { PendingPanel } from "./PendingPanel";
 import { ScreensPanel } from "./ScreensPanel";
+import { DashboardPanel } from "./DashboardPanel";
 import { NewClientPanel } from "./NewClientPanel";
 import { SettingsPanel } from "./SettingsPanel";
 import { BillingPanel } from "./BillingPanel";
@@ -25,6 +26,7 @@ export type Selection =
   | { type: "campaign"; id: number }
   | { type: "pending" }
   | { type: "screens" }
+  | { type: "dashboard" }
   | { type: "approvals" }
   | { type: "new-client" }
   | { type: "settings" }
@@ -35,7 +37,7 @@ export type Selection =
   | null;
 
 const withId = ["node", "device", "campaign"];
-const plain = ["pending", "screens", "approvals", "new-client", "settings", "billing", "logs", "team", "trusted"];
+const plain = ["dashboard", "pending", "screens", "approvals", "new-client", "settings", "billing", "logs", "team", "trusted"];
 
 /** The page's address for a selection ("#/device/12"), so the browser's Back
  *  and Forward move within the admin and a reload stays where it was. */
@@ -139,6 +141,9 @@ function Shell({ me, onMe, onLogout }: { me: User; onMe: (u: User) => void; onLo
   );
   if (sel?.type === "trusted") {
     main = <TrustedPanel />;
+  } else if (idx && tree && (sel === null || sel.type === "dashboard")) {
+    // The start page: what needs someone, across everything the user sees.
+    main = <DashboardPanel idx={idx} serverTime={tree.server_time} playerApp={tree.player_app} onSelect={setSel} />;
   } else if (idx && tree && sel) {
     if (sel.type === "node" && idx.byId.has(sel.id)) {
       main = <NodePanel key={sel.id} me={me} idx={idx} node={idx.byId.get(sel.id)!} serverTime={tree.server_time}

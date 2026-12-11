@@ -24,6 +24,11 @@ export function Sidebar({ me, idx, pendingCount, approvalCount, sel, serverTime,
   const offline = idx.devices.filter((d) => deviceState(d, serverTime) === "offline").length;
   return (
     <nav className="tree">
+      <div className="tree-actions">
+        <button className={"nav-item" + (sel === null || sel?.type === "dashboard" ? " active" : "")} onClick={() => onSelect({ type: "dashboard" })}>
+          {t("Табло")} {!staff && offline > 0 && <span className="count warn" title={t("Офлайн устройства")}>{t("{n} офлайн", { n: offline })}</span>}
+        </button>
+      </div>
       {isAdminSomewhere && !staff && (
         <div className="tree-actions">
           <button className={"nav-item" + (sel?.type === "approvals" ? " active" : "")} onClick={() => onSelect({ type: "approvals" })}>
@@ -90,6 +95,8 @@ function Branch({ node, idx, sel, serverTime, onSelect }: {
   const devices = idx.devicesBySite.get(node.id) ?? [];
   const hasKids = children.length + devices.length > 0;
   const active = sel?.type === "node" && sel.id === node.id;
+  // Offline screens anywhere below, so a closed branch still tells.
+  const down = idx.devicesUnder(node).filter((d) => deviceState(d, serverTime) === "offline").length;
 
   return (
     <li>
@@ -100,6 +107,7 @@ function Branch({ node, idx, sel, serverTime, onSelect }: {
         </button>
         <button className={"label kind-" + node.kind} onClick={() => onSelect({ type: "node", id: node.id })}>
           {node.name}
+          {down > 0 && <span className="count warn small" title={t("Офлайн устройства")}>{down}</span>}
         </button>
       </div>
       {open && hasKids && (

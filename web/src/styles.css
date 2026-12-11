@@ -220,6 +220,14 @@ label.chip { flex-direction: row; cursor: pointer; white-space: nowrap; }
 .chip input { margin: 0; }
 .chip button { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 2px; font-size: 15px; line-height: 1; }
 .tag-picker { margin-bottom: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+.tile-n { font-size: 28px; font-weight: 700; line-height: 1.1; }
+.tile-label { color: var(--muted); font-size: 13px; }
+.tile.ok .tile-n { color: var(--ok); }
+.tile.warn .tile-n { color: var(--warn, #b45309); }
+.tile.bad .tile-n { color: var(--danger); }
+.tree .label .count { margin-left: 6px; }
 .shape-picker { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-bottom: 10px; }
 .check.off { opacity: 0.5; }
 .tag { display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 99px; border: 0; }
