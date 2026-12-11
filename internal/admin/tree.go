@@ -583,7 +583,18 @@ func (s *Server) removeDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !cur.NodeID.Valid {
-		writeErr(w, http.StatusConflict, "the device is not on a site")
+		// A device waiting to be paired is only taken off the pending list,
+		// which the operator's people alone see.
+		if cur.Status != "pending" || !auth.Staff(u) {
+			writeErr(w, http.StatusConflict, "the device is not on a site")
+			return
+		}
+		if err := s.store.DismissDevice(r.Context(), id); err != nil {
+			s.storeErr(w, err)
+			return
+		}
+		s.audit(r, "device.dismiss", 0, cur.Name+" code="+cur.PairingCode)
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	site, err := s.store.Node(r.Context(), cur.NodeID.Int64)

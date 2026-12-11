@@ -78,7 +78,7 @@ func (s *Store) DeviceByToken(ctx context.Context, token string) (*Device, error
 
 func (s *Store) PendingDevices(ctx context.Context) ([]*Device, error) {
 	return s.queryDevices(ctx,
-		`SELECT `+deviceCols+` FROM devices WHERE status = 'pending' ORDER BY created_at DESC`)
+		`SELECT `+deviceCols+` FROM devices WHERE status = 'pending' AND dismissed = 0 ORDER BY created_at DESC`)
 }
 
 // DevicesUnder returns the devices placed anywhere in root's subtree.
@@ -149,7 +149,7 @@ func (s *Store) PairDevice(ctx context.Context, code string, site *Node, name st
 	}
 	code = strings.ToUpper(strings.TrimSpace(code))
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE devices SET node_id = ?, name = ?, status = 'active'
+		`UPDATE devices SET node_id = ?, name = ?, status = 'active', dismissed = 0
 		 WHERE pairing_code = ? AND status = 'pending'`,
 		site.ID, strings.TrimSpace(name), code)
 	if err != nil {
@@ -236,7 +236,7 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, upd DeviceUpdate) (*
 func (s *Store) UnpairDevice(ctx context.Context, id int64) (*Device, error) {
 	for attempt := 0; attempt < 5; attempt++ {
 		_, err := s.db.ExecContext(ctx,
-			`UPDATE devices SET node_id = NULL, status = CASE WHEN uuid IS NULL THEN 'blocked' ELSE 'pending' END,
+			`UPDATE devices SET node_id = NULL, status = CASE WHEN uuid IS NULL THEN 'blocked' ELSE 'pending' END, dismissed = 0,
 			        token = ?, pairing_code = ?, next_check_at = NULL, offline_since = NULL,
 			        served_versions = '', served_at = NULL
 			 WHERE id = ?`, newToken(), newPairingCode(), id)
@@ -254,6 +254,20 @@ func (s *Store) UnpairDevice(ctx context.Context, id int64) (*Device, error) {
 		}
 	}
 	return nil, errors.New("could not allocate unique device token")
+}
+
+// DismissDevice takes a waiting device off the list of pending devices. It
+// cannot go for good: a player still switched on would only register again.
+// It keeps showing its code, and pairing with that code still works.
+func (s *Store) DismissDevice(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE devices SET dismissed = 1 WHERE id = ? AND status = 'pending'`, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *Store) recordHistory(ctx context.Context, deviceID int64, site *Node, status string) {

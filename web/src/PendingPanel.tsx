@@ -34,6 +34,17 @@ export function PendingPanel({ idx, pending, hubUrl, serverTime, onChange, onSel
     }
   }
 
+  async function dismiss(d: Device) {
+    if (!confirm(t("Да махна ли „{name}“ от чакащите? Ако екранът още е включен, пак може да се свърже с кода, който показва.", { name: d.name || d.pairing_code || "" }))) return;
+    setError("");
+    try {
+      await api("DELETE", `/api/devices/${d.id}`);
+      await onChange();
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
   return (
     <section>
       <h2>{t("Чакащи устройства")}</h2>
@@ -72,7 +83,10 @@ export function PendingPanel({ idx, pending, hubUrl, serverTime, onChange, onSel
                   <td>{d.last_ip}</td>
                   <td className="muted">{ago(d.created_at, serverTime)}</td>
                   <td className="muted">{ago(d.last_seen_at, serverTime)}</td>
-                  <td><button className="link" onClick={() => { setCode(d.pairing_code ?? ""); if (!name) setName(d.name); }}>{t("Избери")}</button></td>
+                  <td>
+                    <button className="link" onClick={() => { setCode(d.pairing_code ?? ""); if (!name) setName(d.name); }}>{t("Избери")}</button>{" "}
+                    <button className="link danger" onClick={() => dismiss(d)}>{t("Махни")}</button>
+                  </td>
                 </tr>
               ))}
             </tbody>

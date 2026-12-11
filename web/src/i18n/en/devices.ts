@@ -106,6 +106,7 @@ export const devices: Record<string, string> = {
   "Нови устройства се появяват тук, когато Marquee Player се свърже с хъба (инсталира се от": "New devices show up here when Marquee Player connects to the hub (installed from",
   "в браузъра на устройството) или друг плейър — с общия адрес": "in the device's browser) or another player does, with the shared address",
   "Сравнете кода в таблицата с кода на екрана, преди да свържете.": "Compare the code in the table with the one on the screen before pairing.",
+  "Да махна ли „{name}“ от чакащите? Ако екранът още е включен, пак може да се свърже с кода, който показва.": "Remove “{name}” from the pending devices? If the screen is still on, it can still be paired with the code it shows.",
 
   // PollCard
   "зададено тук": "set here",
