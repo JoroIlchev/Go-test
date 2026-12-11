@@ -402,6 +402,18 @@ func (w *Worker) inspectWith(ctx context.Context, m *store.Media, notes ...Warni
 		w.dropUnused(context.Background(), m)
 		return nil
 	}
+	if err == nil && m.Replaces.Valid {
+		// A new version, ready: it takes the old file's place.
+		prev, err := w.store.ReplaceMedia(ctx, m.Replaces.Int64, m.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil // the old file went meanwhile: this one stays a file of its own
+		}
+		if err != nil {
+			return err
+		}
+		w.dropUnused(context.Background(), prev)
+		w.log.Info(i18n.T("Файлът е заменен с нова версия"), "файл", prev.Name)
+	}
 	return err
 }
 

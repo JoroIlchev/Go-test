@@ -32,19 +32,21 @@ type Media struct {
 	Recipe     string        `json:"-"`
 	Prep       string        `json:"-"`
 	CreatedAt  string        `json:"created_at"`
+	// Replaces is the file this upload is a new version of (ReplaceMedia).
+	Replaces sql.NullInt64 `json:"-"`
 }
 
 // FileName is the blob's name in storage and in player URLs.
 func (m *Media) FileName() string { return m.SHA256 + "." + m.Ext }
 
 const mediaCols = `id, node_id, client_id, name, kind, sha256, ext, size, width, height, duration_ms,
-	video_codec, audio_codec, fps, bitrate, status, warnings, error, has_thumb, source_id, uploaded_by, recipe, prep, created_at`
+	video_codec, audio_codec, fps, bitrate, status, warnings, error, has_thumb, source_id, uploaded_by, recipe, prep, created_at, replaces`
 
 func scanMedia(row interface{ Scan(...any) error }) (*Media, error) {
 	var m Media
 	err := row.Scan(&m.ID, &m.NodeID, &m.ClientID, &m.Name, &m.Kind, &m.SHA256, &m.Ext, &m.Size, &m.Width,
 		&m.Height, &m.DurationMS, &m.VideoCodec, &m.AudioCodec, &m.FPS, &m.Bitrate, &m.Status, &m.Warnings,
-		&m.Error, &m.HasThumb, &m.SourceID, &m.UploadedBy, &m.Recipe, &m.Prep, &m.CreatedAt)
+		&m.Error, &m.HasThumb, &m.SourceID, &m.UploadedBy, &m.Recipe, &m.Prep, &m.CreatedAt, &m.Replaces)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -109,20 +111,24 @@ type NewMedia struct {
 	Recipe     string
 	Prep       string
 	UploadedBy int64
+	Replaces   int64
 }
 
 func (s *Store) CreateMedia(ctx context.Context, nm NewMedia) (*Media, error) {
-	var source, by any
+	var source, by, replaces any
 	if nm.SourceID != 0 {
 		source = nm.SourceID
+	}
+	if nm.Replaces != 0 {
+		replaces = nm.Replaces
 	}
 	if nm.UploadedBy != 0 {
 		by = nm.UploadedBy
 	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO media (node_id, client_id, name, kind, sha256, ext, size, source_id, recipe, prep, uploaded_by)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		nm.Node.ID, nm.Node.ClientID, strings.TrimSpace(nm.Name), nm.Kind, nm.SHA256, nm.Ext, nm.Size, source, nm.Recipe, nm.Prep, by)
+		`INSERT INTO media (node_id, client_id, name, kind, sha256, ext, size, source_id, recipe, prep, uploaded_by, replaces)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		nm.Node.ID, nm.Node.ClientID, strings.TrimSpace(nm.Name), nm.Kind, nm.SHA256, nm.Ext, nm.Size, source, nm.Recipe, nm.Prep, by, replaces)
 	if err != nil {
 		return nil, err
 	}
@@ -163,6 +169,93 @@ func (s *Store) MarkMediaReady(ctx context.Context, id int64, p MediaProbe) erro
 		return ErrNotFound
 	}
 	return nil
+}
+
+// ReplaceMedia gives the file old the content of its new version, made
+// ready: the campaigns keep the item and get the new file. The new version's
+// own row goes. It returns old as it was, to drop a blob nothing serves any
+// more; ErrNotFound when old was deleted meanwhile.
+func (s *Store) ReplaceMedia(ctx context.Context, oldID, newID int64) (*Media, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	prev, err := scanMedia(tx.QueryRowContext(ctx, `SELECT `+mediaCols+` FROM media WHERE id = ?`, oldID))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE media SET (sha256, ext, size, width, height, duration_ms, video_codec, audio_codec, fps, bitrate,
+		        status, warnings, error, has_thumb, prep) =
+		    (SELECT sha256, ext, size, width, height, duration_ms, video_codec, audio_codec, fps, bitrate,
+		            status, warnings, error, has_thumb, prep FROM media WHERE id = ?)
+		 WHERE id = ?`, newID, oldID); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM media WHERE id = ?`, newID); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	s.notify() // the screens fetch the new file
+	return prev, nil
+}
+
+// MediaUse is a campaign that uses a file: Current when its draft, live or
+// waiting version does, else only older versions do.
+type MediaUse struct {
+	CampaignID int64  `json:"campaign_id"`
+	Name       string `json:"name"`
+	NodeID     int64  `json:"node_id"`
+	Current    bool   `json:"current"`
+}
+
+// MediaUsage lists the campaigns that use the file in any version.
+func (s *Store) MediaUsage(ctx context.Context, mediaID int64) ([]MediaUse, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT c.id, c.name, c.node_id,
+		        MAX(cm.version_id IS NULL OR v.status = 'pending' OR cm.version_id = c.live_version_id)
+		 FROM campaign_media cm
+		 JOIN campaigns c ON c.id = cm.campaign_id
+		 LEFT JOIN campaign_versions v ON v.id = cm.version_id
+		 WHERE cm.media_id = ?
+		 GROUP BY c.id ORDER BY c.name`, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []MediaUse{}
+	for rows.Next() {
+		var u MediaUse
+		if err := rows.Scan(&u.CampaignID, &u.Name, &u.NodeID, &u.Current); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// MediaUseCounts tells for every file in use how many campaigns use it in
+// any version; a file missing from it can be deleted.
+func (s *Store) MediaUseCounts(ctx context.Context) (map[int64]int, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT media_id, COUNT(DISTINCT campaign_id) FROM campaign_media GROUP BY media_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
 }
 
 // MediaWithRecipe returns the items of kind whose recipe matches the LIKE pattern.

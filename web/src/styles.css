@@ -228,6 +228,8 @@ label.chip { flex-direction: row; cursor: pointer; white-space: nowrap; }
 .tile.warn .tile-n { color: var(--warn, #b45309); }
 .tile.bad .tile-n { color: var(--danger); }
 .tree .label .count { margin-left: 6px; }
+.usage { margin: 4px 0 0; padding-left: 16px; }
+.file-link { cursor: pointer; color: var(--accent); }
 .shape-picker { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-bottom: 10px; }
 .check.off { opacity: 0.5; }
 .tag { display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 99px; border: 0; }

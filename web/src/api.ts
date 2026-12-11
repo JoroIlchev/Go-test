@@ -182,6 +182,12 @@ export interface Media {
   convertible: boolean;
   /** Drawn by the hub from text; can be edited in place. */
   is_board: boolean;
+  /** How many campaigns use the file in any version: 0 = it can be deleted. */
+  uses: number;
+  /** A new version of it may be uploaded in its place. */
+  replaceable: boolean;
+  /** While a new version is processed: the file it will replace. */
+  replaces_name?: string;
   /** While processing: waiting behind other files, being checked or converted. */
   step?: "queued" | "check" | "convert";
   progress?: number;
@@ -452,12 +458,12 @@ function cancelOn(xhr: XMLHttpRequest, signal: AbortSignal | undefined, reject: 
 }
 
 /** Uploads one file with progress; XHR because fetch has no upload progress. */
-export function uploadFile(nodeId: number, file: File, onProgress: (fraction: number) => void, prep?: Prep, signal?: AbortSignal): Promise<UploadResult> {
+export function uploadFile(nodeId: number, file: File, onProgress: (fraction: number) => void, prep?: Prep, signal?: AbortSignal, replaces?: number): Promise<UploadResult> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     cancelOn(xhr, signal, reject);
     if (signal?.aborted) return;
-    xhr.open("POST", `/api/media?node_id=${nodeId}`);
+    xhr.open("POST", `/api/media?node_id=${nodeId}` + (replaces ? `&replaces=${replaces}` : ""));
     xhr.setRequestHeader("X-Marquee", "1");
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
     xhr.onload = () => {
@@ -568,6 +574,9 @@ const messages: Record<string, string> = {
   "end must be after start": "Краят трябва да е след началото",
   "the client's units and sites are set up by the hub operator": "Направленията и обектите ги добавя операторът на системата",
   "a plan is set on a client": "Пакетът се задава на клиент",
+  "this file cannot be replaced": "Този файл не може да се замени",
+  "a new version is one file of the same kind: a video for a video, a picture for a picture": "Новата версия е един файл от същия вид: видео за видео, снимка за снимка",
+  "no such file here": "Файлът не е в това звено",
   "only a division or a site moves": "Мести се само направление или обект",
   "a node moves under the client or a division of the same client, not under itself": "Звеното се мести под клиента или под направление на същия клиент, не под себе си",
   "a division with units cannot become a site": "Направление със звена под себе си не може да стане обект",

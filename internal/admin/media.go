@@ -30,6 +30,13 @@ type mediaDTO struct {
 	Progress float64 `json:"progress,omitempty"`
 	Position int     `json:"position,omitempty"`
 	ETA      int     `json:"eta_s,omitempty"`
+	// Uses is how many campaigns use the file in any version: 0 means it
+	// can be deleted.
+	Uses int `json:"uses"`
+	// Replaceable: a new version of it may be uploaded; ReplacesName names
+	// the file this one is a new version of, while it is processed.
+	Replaceable  bool   `json:"replaceable"`
+	ReplacesName string `json:"replaces_name,omitempty"`
 }
 
 func (s *Server) toMediaDTO(u *store.User, m *store.Media, nodeOf func(int64) *store.Node) mediaDTO {
@@ -38,6 +45,7 @@ func (s *Server) toMediaDTO(u *store.User, m *store.Media, nodeOf func(int64) *s
 	if owner := nodeOf(m.NodeID); owner != nil {
 		d.OwnerName = owner.Name
 		d.CanEdit = auth.Can(u, owner, auth.PermEdit)
+		d.Replaceable = d.CanEdit && m.Status == "ready" && m.Recipe == "" && !m.Replaces.Valid
 		d.Convertible = m.Status == "ready" && media.Convertible(m.Kind, d.Warnings) &&
 			auth.Can(u, owner, auth.PermCreate) && s.worker.Tools().FFmpeg != ""
 	}
@@ -101,10 +109,24 @@ func (s *Server) listMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	nodeOf := s.nodeLookup(r)
+	uses, err := s.store.MediaUseCounts(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	names := map[int64]string{}
+	for _, m := range items {
+		names[m.ID] = m.Name
+	}
 	out := []mediaDTO{}
 	for _, m := range items {
 		if owner := nodeOf(m.NodeID); owner != nil && s.canSeeOwned(u, owner, nodeOf) {
-			out = append(out, s.toMediaDTO(u, m, nodeOf))
+			d := s.toMediaDTO(u, m, nodeOf)
+			d.Uses = uses[m.ID]
+			if m.Replaces.Valid {
+				d.ReplacesName = names[m.Replaces.Int64]
+			}
+			out = append(out, d)
 		}
 	}
 	set, _ := ops.Load(r.Context(), s.store)
@@ -127,6 +149,22 @@ func (s *Server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 	if !auth.Can(u, n, auth.PermCreate) {
 		forbidden(w)
 		return
+	}
+	// ?replaces=<id>: the one file is a new version of that one, on its node.
+	var old *store.Media
+	if raw := r.URL.Query().Get("replaces"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err == nil {
+			old, err = s.store.Media(r.Context(), id)
+		}
+		if err != nil || old.NodeID != n.ID {
+			writeErr(w, http.StatusBadRequest, "no such file here")
+			return
+		}
+		if !auth.Can(u, n, auth.PermEdit) || old.Status != "ready" || old.Recipe != "" || old.Replaces.Valid {
+			writeErr(w, http.StatusBadRequest, "this file cannot be replaced")
+			return
+		}
 	}
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -165,7 +203,7 @@ func (s *Server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 			part.Close()
 			continue
 		}
-		if isZip(filename) {
+		if isZip(filename) && old == nil {
 			rs, err := s.unpackZip(r, part, filename, n, prep, u)
 			part.Close()
 			if err != nil {
@@ -183,6 +221,12 @@ func (s *Server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 			part.Close()
 			continue
 		}
+		if old != nil && (kind != old.Kind || len(results) > 0) {
+			res.Error = "a new version is one file of the same kind: a video for a video, a picture for a picture"
+			results = append(results, res)
+			part.Close()
+			continue
+		}
 		sha, size, err := s.storage.Save(part, ext, s.maxUpload)
 		part.Close()
 		if errors.Is(err, media.ErrTooLarge) {
@@ -195,9 +239,11 @@ func (s *Server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		name := strings.TrimSuffix(filename, filename[strings.LastIndex(filename, "."):])
-		m, err := s.store.CreateMedia(r.Context(), store.NewMedia{
-			Node: n, Name: name, Kind: kind, SHA256: sha, Ext: ext, Size: size, Prep: prep, UploadedBy: u.ID,
-		})
+		nm := store.NewMedia{Node: n, Name: name, Kind: kind, SHA256: sha, Ext: ext, Size: size, Prep: prep, UploadedBy: u.ID}
+		if old != nil {
+			nm.Name, nm.Replaces = old.Name, old.ID
+		}
+		m, err := s.store.CreateMedia(r.Context(), nm)
 		if err != nil {
 			s.fail(w, err)
 			return
@@ -209,6 +255,33 @@ func (s *Server) uploadMedia(w http.ResponseWriter, r *http.Request) {
 		results = append(results, res)
 	}
 	writeJSON(w, http.StatusOK, results)
+}
+
+// mediaUsage lists the campaigns that use the file, so it is clear what a
+// new version changes and why it cannot be deleted.
+func (s *Server) mediaUsage(w http.ResponseWriter, r *http.Request) {
+	m, _ := s.mediaFor(w, r)
+	if m == nil {
+		return
+	}
+	uses, err := s.store.MediaUsage(r.Context(), m.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	// Only the campaigns the user may see are named.
+	u := userFrom(r)
+	nodeOf := s.nodeLookup(r)
+	out := []store.MediaUse{}
+	hidden := 0
+	for _, x := range uses {
+		if n := nodeOf(x.NodeID); n != nil && auth.Can(u, n, auth.PermView) {
+			out = append(out, x)
+		} else {
+			hidden++
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"campaigns": out, "hidden": hidden})
 }
 
 // readPrep reads and checks the upload's processing choice; it returns it

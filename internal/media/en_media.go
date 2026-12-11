@@ -33,6 +33,7 @@ func init() {
 		"Автоматично конвертиране на видео":                                      "Automatic video conversion",
 		"автоматичното конвертиране не успя: %w":                                 "automatic conversion failed: %w",
 		"Конвертирано автоматично за плейърите (оригинал: %s, %s).":              "Converted automatically for the players (original: %s, %s).",
+		"Файлът е заменен с нова версия":                                         "File replaced with a new version",
 		"Невалиден избор за обработка; ползват се настройките на хъба":           "Invalid processing choice; the hub settings are used",
 		"ffmpeg не е наличен на сървъра: файлът не е проверен за съвместимост.":  "ffmpeg is not available on the server: the file was not checked for compatibility.",
 		"Файлът не може да се прочете: %v":                                       "The file cannot be read: %v",

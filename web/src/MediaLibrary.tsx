@@ -60,6 +60,7 @@ export function MediaLibrary({ me, idx, node }: Props) {
   const [drag, setDrag] = useState(false);
   const [filter, setFilter] = useState<KindFilter>("all");
   const [onlyHere, setOnlyHere] = useState(false);
+  const [unused, setUnused] = useState(false);
   const [query, setQuery] = useState("");
   const [preview, setPreview] = useState<Media | null>(null);
   const [slideshow, setSlideshow] = useState(false);
@@ -111,7 +112,7 @@ export function MediaLibrary({ me, idx, node }: Props) {
     return () => clearInterval(t);
   }, [busy, load]);
 
-  async function uploadAll(files: File[]) {
+  async function uploadAll(files: File[], replaces?: Media) {
     const queued = files.map((f) => ({ key: ++keyRef.current, name: f.name, size: f.size, progress: 0, cancel: new AbortController() }));
     setUploads((u) => [...queued, ...u]);
     const patch = (key: number, p: Partial<Upload>) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, ...p } : x)));
@@ -119,7 +120,9 @@ export function MediaLibrary({ me, idx, node }: Props) {
     for (let i = 0; i < files.length; i++) {
       const { key, cancel } = queued[i];
       try {
-        const res = await uploadFile(target.id, files[i], (progress) => patch(key, { progress }), undefined, cancel.signal);
+        const res = replaces
+          ? await uploadFile(replaces.node_id, files[i], (progress) => patch(key, { progress }), undefined, cancel.signal, replaces.id)
+          : await uploadFile(target.id, files[i], (progress) => patch(key, { progress }), undefined, cancel.signal);
         if (res.error) patch(key, { error: errorText(new Error(res.error)), done: true });
         else patch(key, { progress: 1, done: true });
       } catch (e) {
@@ -159,6 +162,7 @@ export function MediaLibrary({ me, idx, node }: Props) {
   const shown = items.filter((m) =>
     (filter === "all" || m.kind === filter) &&
     (!onlyHere || m.node_id === node.id) &&
+    (!unused || (m.uses === 0 && m.status !== "processing")) &&
     (!q || m.name.toLowerCase().includes(q)));
   const totalSize = items.filter((m) => m.node_id === node.id).reduce((s, m) => s + m.size, 0);
 
@@ -240,6 +244,8 @@ export function MediaLibrary({ me, idx, node }: Props) {
         </div>
         <input className="search" placeholder={t("Търсене…")} value={query} onChange={(e) => setQuery(e.target.value)} />
         <label className="check small"><input type="checkbox" checked={onlyHere} onChange={(e) => setOnlyHere(e.target.checked)} /> {t("само от това звено")}</label>
+        <label className="check small" title={t("Файлове, които никоя кампания не ползва, дори в стара версия: могат да се изтрият")}>
+          <input type="checkbox" checked={unused} onChange={(e) => setUnused(e.target.checked)} /> {t("само неизползвани")}</label>
         <span className="spacer" />
         {canUpload && ffmpeg && <button className="ghost" onClick={() => setBoard(true)}>📋 {t("Табло с текст")}</button>}
         {canUpload && ffmpeg && <button className="ghost" onClick={() => setSlideshow(true)}>🎬 {t("Видео от снимки")}</button>}
@@ -259,7 +265,8 @@ export function MediaLibrary({ me, idx, node }: Props) {
               onConvert={() => act(() => api("POST", `/api/media/${m.id}/convert`))}
               ups={movesTo(m)} label={(n) => idx.label(n)}
               onMove={(to) => act(() => api("POST", `/api/media/${m.id}/move`, { node_id: to.id }))}
-              onEditBoard={ffmpeg ? () => setBoard(m) : undefined} />
+              onEditBoard={ffmpeg ? () => setBoard(m) : undefined}
+              onReplace={(f) => uploadAll([f], m)} />
           ))}
         </div>
       )}
@@ -281,10 +288,14 @@ export function MediaLibrary({ me, idx, node }: Props) {
   );
 }
 
-function MediaCard({ m, inherited, onPreview, onRename, onDelete, onConvert, onEditBoard, ups, label, onMove }: {
+function MediaCard({ m, inherited, onPreview, onRename, onDelete, onConvert, onEditBoard, ups, label, onMove, onReplace }: {
   m: Media; inherited: boolean; onPreview: () => void; onRename: () => void; onDelete: () => void; onConvert: () => void;
   onEditBoard?: () => void; ups: TreeNode[]; label: (n: TreeNode) => string; onMove: (to: TreeNode) => void;
+  onReplace: (f: File) => void;
 }) {
+  const [usage, setUsage] = useState<{ campaigns: { campaign_id: number; name: string; current: boolean }[]; hidden: number } | null>(null);
+  const showUsage = () => usage ? setUsage(null) : api<typeof usage>("GET", `/api/media/${m.id}/usage`).then(setUsage).catch(() => {});
+  const accept = m.kind === "image" ? "image/*" : m.kind === "video" ? "video/*" : "audio/*";
   const [open, setOpen] = useState(false);
   const [moving, setMoving] = useState(false);
   const [moveTo, setMoveTo] = useState(0);
@@ -312,6 +323,20 @@ function MediaCard({ m, inherited, onPreview, onRename, onDelete, onConvert, onE
         <div className="media-name" title={m.name}>{m.name}</div>
         <div className="muted small">{meta || " "}</div>
         {inherited && <div className="muted small">{t("от „{name}“", { name: m.owner_name })}</div>}
+        {m.replaces_name && <div className="small"><span className="tag busy">{t("нова версия на „{name}“", { name: m.replaces_name })}</span></div>}
+        {m.status === "ready" && (
+          <button className="link small" onClick={showUsage} title={t("Кои кампании го ползват")}>
+            {m.uses === 0 ? t("не се ползва") : m.uses === 1 ? t("в 1 кампания") : t("в {n} кампании", { n: m.uses })}
+          </button>
+        )}
+        {usage && (
+          <ul className="usage small">
+            {usage.campaigns.map((c) => (
+              <li key={c.campaign_id}><a href={`#/campaign/${c.campaign_id}`}>{c.name}</a>{!c.current && <span className="muted"> · {t("само в стара версия")}</span>}</li>
+            ))}
+            {usage.hidden > 0 && <li className="muted">{t("и {n} в звена, които не виждате", { n: usage.hidden })}</li>}
+          </ul>
+        )}
         <div className="status-row">
           {m.status === "processing" && <span className="tag busy">{processingLabel(m)}</span>}
           {m.status === "failed" && <span className="tag bad" title={m.error}>{t("Грешка")}</span>}
@@ -335,6 +360,12 @@ function MediaCard({ m, inherited, onPreview, onRename, onDelete, onConvert, onE
           {m.convertible && <button className="primary small-btn" onClick={onConvert}>{t("Конвертирай за Android")}</button>}
           {m.is_board && m.can_edit && m.status === "ready" && onEditBoard && <button className="link small" onClick={onEditBoard}>{t("Редактирай таблото")}</button>}
           {m.can_edit && <button className="link small" onClick={onRename}>{t("Преименувай")}</button>}
+          {m.replaceable && (
+            <label className="link small file-link" title={t("Качете нов файл на мястото на този: кампаниите, които го ползват, показват новия без ново публикуване")}>
+              {t("Замени файла")}
+              <input type="file" accept={accept} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onReplace(f); }} />
+            </label>
+          )}
           {ups.length > 0 && !moving && (
             <button className="link small" title={t("Файлът става достъпен за всичко под новото звено")} onClick={() => setMoving(true)}>{t("Премести по-нагоре")}</button>
           )}
