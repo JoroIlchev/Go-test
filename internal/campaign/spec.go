@@ -29,7 +29,7 @@ type Spec struct {
 	TimeTo   string   `json:"time_to"`
 	// Times are further daily windows besides TimeFrom-TimeTo.
 	Times    []schedule.Window `json:"times,omitempty"`
-	Priority int               `json:"priority"`        // 0 normal, 1 high (e.g. a sale that replaces normal content)
+	Priority int               `json:"priority"`        // -1 fallback (only when nothing else plays), 0 normal, 1 high (e.g. a sale that replaces normal content)
 	Order    string            `json:"order,omitempty"` // "" in playlist order | shuffle (a new order every day)
 	// PerDay > 0 makes it a spot (the operator's own ad): the playlist
 	// plays once, that many times a day, within whatever else is on.
@@ -47,6 +47,11 @@ type Spec struct {
 
 // EmergencyPriority is above anything a campaign can choose.
 const EmergencyPriority = 2
+
+// FallbackPriority is below the normal one: such a campaign (a brand's base
+// loop, a logo) plays only while nothing else is scheduled for the screen,
+// instead of taking turns with the other campaigns.
+const FallbackPriority = -1
 
 // Zone is a strip along one side of the screen. It holds pictures only:
 // cheap players decode one video at a time.
@@ -151,8 +156,8 @@ func (s Spec) ValidateDraft(loc *time.Location) error {
 	default:
 		return fmt.Errorf("invalid fit %q", s.Fit)
 	}
-	if s.Priority < 0 || s.Priority > 1 {
-		return fmt.Errorf("priority must be 0 or 1")
+	if s.Priority < FallbackPriority || s.Priority > 1 {
+		return fmt.Errorf("priority must be -1, 0 or 1")
 	}
 	if s.Order != "" && s.Order != "shuffle" {
 		return fmt.Errorf("invalid order %q", s.Order)

@@ -147,6 +147,7 @@ export const campaigns: Record<string, string> = {
   "Рекламата се пуска веднъж (целият плейлист) толкова пъти на ден, равномерно в часовете, в които екранът на клиента показва съдържание, и в рамките на периода и часовете отляво. После съдържанието на клиента продължава от началото на плейлиста си.":
     "The ad plays once (the whole playlist) this many times a day, spread evenly over the hours the client's screen shows content, within the period and hours on the left. Then the client's content continues from the start of its playlist.",
   "Приоритет": "Priority",
+  "Резервен: върви само когато за екрана няма друга кампания (основен цикъл, лого)": "Fallback: plays only when the screen has no other campaign (base loop, logo)",
   "Нормален: редува се с другите нормални кампании": "Normal: takes turns with the other normal campaigns",
   "Висок: докато е активна, заменя нормалните (промоции, Черен петък)":
     "High: while active, replaces the normal ones (promotions, Black Friday)",

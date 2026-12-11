@@ -1,6 +1,7 @@
 package schedule
 
 import (
+	"strings"
 	"testing"
 	"time"
 	_ "time/tzdata"
@@ -90,6 +91,24 @@ func TestTimelinePriorityAndSharing(t *testing.T) {
 	}
 	if !segs[2].End.IsZero() {
 		t.Fatalf("last segment should be open ended: %+v", segs[2])
+	}
+}
+
+// A fallback (priority -1) fills only the time nothing else has: around a
+// lunch campaign it plays, during lunch it does not, and it does not share.
+func TestTimelineFallbackFillsTheGaps(t *testing.T) {
+	from, to := at("2026-11-16 00:00"), at("2026-11-17 00:00")
+	entries := []Entry[string]{
+		{Rule: Rule{Priority: -1}, Value: "base loop"},
+		{Rule: Rule{TimeFrom: "11:00", TimeTo: "14:00"}, Value: "lunch"},
+	}
+	segs := Timeline(entries, from, to, sofia)
+	var got []string
+	for _, s := range segs {
+		got = append(got, s.Start.In(sofia).Format("15:04")+" "+strings.Join(s.Values, "+"))
+	}
+	if strings.Join(got, ", ") != "00:00 base loop, 11:00 lunch, 14:00 base loop" {
+		t.Fatalf("segments: %v", got)
 	}
 }
 

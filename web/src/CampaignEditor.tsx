@@ -537,6 +537,8 @@ function Schedule({ spec, owner, idx, editable, onChange, onMove }: {
         ) : (
         <fieldset>
           <legend>{t("Приоритет")}</legend>
+          <label className="radio"><input type="radio" disabled={!editable} checked={spec.priority === -1} onChange={() => onChange({ priority: -1 })} />
+            {t("Резервен: върви само когато за екрана няма друга кампания (основен цикъл, лого)")}</label>
           <label className="radio"><input type="radio" disabled={!editable} checked={spec.priority === 0} onChange={() => onChange({ priority: 0 })} />
             {t("Нормален: редува се с другите нормални кампании")}</label>
           <label className="radio"><input type="radio" disabled={!editable} checked={spec.priority === 1} onChange={() => onChange({ priority: 1 })} />
