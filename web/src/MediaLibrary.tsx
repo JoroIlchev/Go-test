@@ -70,10 +70,27 @@ export function MediaLibrary({ me, idx, node }: Props) {
   const [prepInfo, setPrepInfo] = useState<NodePrep | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const keyRef = useRef(0);
+  // Heavy videos waiting for "upload anyway", with what is heavy about them.
+  const [heavy, setHeavy] = useState<{ files: File[]; replaces?: Media; notes: string[] } | null>(null);
+  // Files that finished processing while the page was open.
+  const [finished, setFinished] = useState<{ name: string; ok: boolean }[]>([]);
+  const statusRef = useRef(new Map<number, Media["status"]>());
 
   const load = useCallback(async () => {
     try {
       const res = await api<{ items: Media[]; ffmpeg: boolean }>("GET", `/api/media?node_id=${node.id}`);
+      // What was being processed and is done now: say so, and outside the
+      // tab too when the browser lets us.
+      const before = statusRef.current;
+      const done = res.items.filter((m) => before.get(m.id) === "processing" && m.status !== "processing");
+      // A new version takes the old one's place: its own item just goes.
+      const replaced = [...before.entries()].filter(([id, st]) => st === "processing" && !res.items.some((m) => m.id === id));
+      statusRef.current = new Map(res.items.map((m) => [m.id, m.status]));
+      if (done.length || replaced.length) {
+        const news = [...done.map((m) => ({ name: m.name, ok: m.status === "ready" })), ...replaced.map(() => ({ name: t("новата версия"), ok: true }))];
+        setFinished((f) => [...f, ...news]);
+        notify(news);
+      }
       setItems(res.items);
       setFfmpeg(res.ffmpeg);
     } catch (e) {
@@ -112,7 +129,16 @@ export function MediaLibrary({ me, idx, node }: Props) {
     return () => clearInterval(t);
   }, [busy, load]);
 
-  async function uploadAll(files: File[], replaces?: Media) {
+  async function uploadAll(files: File[], replaces?: Media, checked = false) {
+    if (!checked) {
+      const notes = (await Promise.all(files.map(heavyNote))).filter((n): n is string => !!n);
+      if (notes.length) {
+        setHeavy({ files, replaces, notes });
+        return;
+      }
+    }
+    setHeavy(null);
+    askToNotify(files);
     const queued = files.map((f) => ({ key: ++keyRef.current, name: f.name, size: f.size, progress: 0, cancel: new AbortController() }));
     setUploads((u) => [...queued, ...u]);
     const patch = (key: number, p: Partial<Upload>) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, ...p } : x)));
@@ -215,6 +241,25 @@ export function MediaLibrary({ me, idx, node }: Props) {
       )}
       {!ffmpeg && <div className="notice">{t("На сървъра няма ffmpeg: видеата се качват, но не се проверяват и нямат миниатюри.")}</div>}
 
+      {heavy && (
+        <div className="notice warn-box">
+          <strong>{t("Тежко видео")}</strong>
+          <ul>{heavy.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+          <p className="small">{t("Всеки екран тегли файла сам, през интернета на обекта: голямо видео се тегли дълго, а на слаб Wi‑Fi може и да не стигне. Хъбът ще го конвертира, но и това отнема време. По-добре е да го изнесете наново във Full HD (1920×1080), H.264, около 5 Mbit/s — излиза няколко пъти по-малко и изглежда същото на екрана.")}</p>
+          <div className="inline-form">
+            <button className="primary" onClick={() => uploadAll(heavy.files, heavy.replaces, true)}>{t("Качи все пак")}</button>
+            <button className="ghost" onClick={() => setHeavy(null)}>{t("Отказ")}</button>
+          </div>
+        </div>
+      )}
+      {finished.length > 0 && (
+        <div className="notice done-box">
+          {finished.map((f, i) => (
+            <span key={i} className={f.ok ? "ok" : "danger"}>{f.ok ? "✓ " + t("Готово: „{name}“", { name: f.name }) : "✕ " + t("Неуспешно: „{name}“", { name: f.name })}</span>
+          ))}
+          <button className="ghost icon" aria-label={t("Затвори")} onClick={() => setFinished([])}>✕</button>
+        </div>
+      )}
       {uploads.length > 0 && (
         <ul className="uploads">
           {uploads.map((u) => (
@@ -286,6 +331,76 @@ export function MediaLibrary({ me, idx, node }: Props) {
       )}
     </div>
   );
+}
+
+// Over these an upload is called heavy: about a 4K screen, the size every
+// screen takes a long time to fetch on a shop's network, and a bitrate no
+// sign needs.
+const HEAVY_BYTES = 400 * 1024 * 1024;
+const HEAVY_BITS_PER_S = 15_000_000;
+const GOOD_BITS_PER_S = 5_000_000;
+
+/** What the browser can read of a video before it is sent: its picture size
+ *  and length; null when it cannot play the file (some MOV, MKV, AVI). */
+function probeVideo(file: File): Promise<{ w: number; h: number; s: number } | null> {
+  return new Promise((resolve) => {
+    const v = document.createElement("video");
+    const url = URL.createObjectURL(file);
+    const done = (r: { w: number; h: number; s: number } | null) => { URL.revokeObjectURL(url); resolve(r); };
+    const timer = setTimeout(() => done(null), 5000);
+    v.preload = "metadata";
+    v.onloadedmetadata = () => { clearTimeout(timer); done({ w: v.videoWidth, h: v.videoHeight, s: v.duration }); };
+    v.onerror = () => { clearTimeout(timer); done(null); };
+    v.src = url;
+  });
+}
+
+/** Why a file is heavy for the screens, in a line; null when it is not. */
+async function heavyNote(file: File): Promise<string | null> {
+  if (!file.type.startsWith("video/") && !/\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(file.name)) return null;
+  const info = await probeVideo(file);
+  const mb = Math.round(file.size / (1024 * 1024));
+  const parts: string[] = [];
+  let heavy = file.size > HEAVY_BYTES;
+  if (info && info.w > 0) {
+    parts.push(`${info.w}×${info.h}`);
+    if (Math.max(info.w, info.h) > 1920) heavy = true;
+  }
+  if (info && isFinite(info.s) && info.s > 0) {
+    parts.push(formatDuration(info.s * 1000));
+    const bps = (file.size * 8) / info.s;
+    parts.push(`~${(bps / 1e6).toFixed(1)} Mbit/s`);
+    if (bps > HEAVY_BITS_PER_S) heavy = true;
+  }
+  if (!heavy) return null;
+  let line = t("„{name}“: {size}", { name: file.name, size: formatBytes(file.size) }) + (parts.length ? " (" + parts.join(", ") + ")" : "");
+  if (info && isFinite(info.s) && info.s > 0) {
+    const good = Math.max(1, Math.round((info.s * GOOD_BITS_PER_S) / 8 / (1024 * 1024)));
+    if (good < mb) line += " — " + t("във Full HD при 5 Mbit/s би бил около {size} MB", { size: good });
+  }
+  return line;
+}
+
+/** Asks once, while the user is uploading a video, whether the browser may
+ *  tell them when processing is done even with the tab in the background. */
+function askToNotify(files: File[]) {
+  try {
+    if ("Notification" in window && Notification.permission === "default" && files.some((f) => f.type.startsWith("video/"))) {
+      Notification.requestPermission().catch(() => {});
+    }
+  } catch {
+    /* no notifications here */
+  }
+}
+
+function notify(news: { name: string; ok: boolean }[]) {
+  try {
+    if (!document.hidden || !("Notification" in window) || Notification.permission !== "granted") return;
+    const body = news.map((n) => (n.ok ? "✓ " : "✕ ") + n.name).join("\n");
+    new Notification(t("marquee: обработката свърши"), { body });
+  } catch {
+    /* no notifications here */
+  }
 }
 
 function MediaCard({ m, inherited, onPreview, onRename, onDelete, onConvert, onEditBoard, ups, label, onMove, onReplace }: {

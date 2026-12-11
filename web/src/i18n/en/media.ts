@@ -307,4 +307,13 @@ export const media: Record<string, string> = {
   "Този файл не може да се замени": "This file cannot be replaced",
   "Новата версия е един файл от същия вид: видео за видео, снимка за снимка": "A new version is one file of the same kind: a video for a video, a picture for a picture",
   "Файлът не е в това звено": "The file is not in this unit",
+  "новата версия": "the new version",
+  "Тежко видео": "Heavy video",
+  "Всеки екран тегли файла сам, през интернета на обекта: голямо видео се тегли дълго, а на слаб Wi‑Fi може и да не стигне. Хъбът ще го конвертира, но и това отнема време. По-добре е да го изнесете наново във Full HD (1920×1080), H.264, около 5 Mbit/s — излиза няколко пъти по-малко и изглежда същото на екрана.": "Every screen downloads the file itself over the site's internet: a big video takes long, and on weak Wi‑Fi it may never arrive. The hub will convert it, which takes time too. Better export it again in Full HD (1920×1080), H.264, about 5 Mbit/s — several times smaller and the same on the screen.",
+  "Качи все пак": "Upload anyway",
+  "Готово: „{name}“": "Ready: “{name}”",
+  "Неуспешно: „{name}“": "Failed: “{name}”",
+  "„{name}“: {size}": "“{name}”: {size}",
+  "във Full HD при 5 Mbit/s би бил около {size} MB": "in Full HD at 5 Mbit/s it would be about {size} MB",
+  "marquee: обработката свърши": "marquee: processing done",
 };

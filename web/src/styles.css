@@ -228,6 +228,10 @@ label.chip { flex-direction: row; cursor: pointer; white-space: nowrap; }
 .tile.warn .tile-n { color: var(--warn, #b45309); }
 .tile.bad .tile-n { color: var(--danger); }
 .tree .label .count { margin-left: 6px; }
+.warn-box { border: 1px solid #f59e0b; background: #fffbeb; }
+.warn-box ul { margin: 6px 0; padding-left: 18px; }
+.done-box { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.done-box .icon { margin-left: auto; }
 .usage { margin: 4px 0 0; padding-left: 16px; }
 .file-link { cursor: pointer; color: var(--accent); }
 .journal td { vertical-align: top; }
