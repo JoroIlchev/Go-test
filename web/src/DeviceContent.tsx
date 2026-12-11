@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type DeviceContent } from "./api";
+import { api, type DeviceContent, type DownloadError } from "./api";
 import { ago } from "./model";
 import type { Selection } from "./App";
 import { t } from "./i18n";
@@ -27,13 +27,36 @@ function downloading(c: DeviceContent) {
   return !!c.files && c.files.ready < c.files.total;
 }
 
+const downloadErrors: Record<DownloadError, string> = {
+  no_space: "няма място на устройството",
+  network: "връзката прекъсва, продължава при следващия опит",
+  hub: "хъбът не даде файла, опитва пак",
+  checksum: "файлът пристигна повреден, тегли го наново",
+};
+
+function mb(n: number) {
+  return Math.round(n / (1024 * 1024));
+}
+
+/** "43% (160 от 372 MB)" while a player that says it downloads. */
+function bytesDone(f: NonNullable<DeviceContent["files"]>) {
+  if (!f.total_bytes) return "";
+  const pct = Math.floor((100 * (f.done_bytes ?? 0)) / f.total_bytes);
+  return t("{pct}% ({done} от {total} MB)", { pct, done: mb(f.done_bytes ?? 0), total: mb(f.total_bytes) });
+}
+
 /** One line for the device table: has it got everything it should play? */
 export function ContentSummary({ c }: { c?: DeviceContent }) {
   if (!c) return <span className="muted">—</span>;
   const n = missing(c);
   if (n > 0) return <span className="danger">⚠ {t("не е получило {n} от {m}", { n, m: c.campaigns.length })}</span>;
   if (c.campaigns.length === 0) return <span className="muted">{t("няма кампании")}</span>;
-  if (downloading(c)) return <span className="muted">{t("изтегля {ready} от {total} файла", { ready: c.files!.ready, total: c.files!.total })}</span>;
+  if (downloading(c)) {
+    const f = c.files!;
+    const pct = f.total_bytes ? ` · ${Math.floor((100 * (f.done_bytes ?? 0)) / f.total_bytes)}%` : "";
+    return <span className={f.error ? "danger" : "muted"} title={f.error ? t(downloadErrors[f.error]) : undefined}>
+      {f.error && "⚠ "}{t("изтегля {ready} от {total} файла", { ready: f.ready, total: f.total })}{pct}</span>;
+  }
   return <span className="ok">✓ {t("всичко е получено")}</span>;
 }
 
@@ -63,7 +86,9 @@ export function DeviceContentCard({ c, serverTime, onSelect }: { c?: DeviceConte
       <dl className="facts">
         <dt>{t("Последно ново съдържание")}</dt><dd>{c.served_at ? ago(c.served_at, serverTime) : t("никога")}</dd>
         {c.files && <><dt>{t("Файлове")}</dt><dd className={downloading(c) ? "" : "ok"}>
-          {t("{ready} от {total} изтеглени", { ready: c.files.ready, total: c.files.total })}</dd></>}
+          {t("{ready} от {total} изтеглени", { ready: c.files.ready, total: c.files.total })}
+          {downloading(c) && bytesDone(c.files) && <> · {bytesDone(c.files)}</>}
+          {downloading(c) && c.files.error && <div className="danger small">⚠ {t(downloadErrors[c.files.error])}</div>}</dd></>}
       </dl>
     </div>
   );

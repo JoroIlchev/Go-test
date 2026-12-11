@@ -45,6 +45,7 @@ class MainActivity : Activity(), Syncer.Listener {
     private var manifest: Manifest? = null
     private var connection = Syncer.Connection.OK
     private var files = 0 to 0
+    private var percent = 0
     private var playing = false
 
     private val main = Handler(Looper.getMainLooper())
@@ -228,6 +229,11 @@ class MainActivity : Activity(), Syncer.Listener {
         render()
     }
 
+    override fun onProgress(p: Syncer.Progress) {
+        percent = p.percent
+        if (!playing) render()
+    }
+
     /** What the status screen says, or hides it while content plays. */
     private fun render() {
         val m = manifest
@@ -246,7 +252,7 @@ class MainActivity : Activity(), Syncer.Listener {
                 status.show(tr(R.string.offline), m.name.ifEmpty { tr(R.string.no_name) },
                     tr(R.string.offline_cached, SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.US).format(Date(hub?.now() ?: 0L))), 0.08f)
             files.second > 0 && files.first < files.second && m.segmentAt(hub?.now() ?: 0L) != null ->
-                status.show(tr(R.string.downloading), tr(R.string.files_of, files.first, files.second), m.name, 0.12f)
+                status.show(tr(R.string.downloading), tr(R.string.files_of, files.first, files.second) + " · $percent%", m.name, 0.12f)
             else ->
                 status.show(tr(R.string.paired), m.name.ifEmpty { tr(R.string.no_name) },
                     listOf(m.site, tr(R.string.waiting)).filter { it.isNotEmpty() }.joinToString(" · "), 0.08f)

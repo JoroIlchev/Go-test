@@ -53,13 +53,16 @@ export interface TreeNode {
 }
 
 /** A screen's campaigns for now, today and tomorrow, and whether it got them. */
+export type DownloadError = "no_space" | "network" | "hub" | "checksum";
+
 export interface DeviceContent {
   device_id: number;
   campaigns: { id?: number; name?: string; number: number; house?: boolean; received: boolean }[];
   /** When the screen last got new content. */
   served_at?: string;
   /** Files the player has downloaded; absent from other players. */
-  files?: { ready: number; total: number };
+  /** Bytes and the last failure's reason come from Marquee Player 0.17 and later. */
+  files?: { ready: number; total: number; done_bytes?: number; total_bytes?: number; error?: DownloadError };
 }
 
 export type Orientation = "" | "landscape" | "portrait" | "rotate90" | "rotate180" | "rotate270";

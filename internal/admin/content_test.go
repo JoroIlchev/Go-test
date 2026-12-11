@@ -90,6 +90,27 @@ func TestDeviceContent(t *testing.T) {
 		t.Fatalf("the screen that was away: %+v", d)
 	}
 
+	// Marquee Player 0.17 tells the bytes and why the last try failed; a
+	// reason the hub does not know stays out.
+	files := func(info string) *store.FileCount {
+		sync(door, `{"info":{"files":`+info+`},"version":"x"}`)
+		var got []content
+		root.mustDo("GET", "/api/nodes/"+itoa(site)+"/content", nil, http.StatusOK, &got)
+		for _, d := range got {
+			if d.DeviceID == a.ID {
+				return d.Files
+			}
+		}
+		return nil
+	}
+	if f := files(`{"ready":1,"total":2,"done_bytes":160,"total_bytes":372,"error":"network"}`); f == nil ||
+		f.DoneBytes != 160 || f.TotalBytes != 372 || f.Error != "network" {
+		t.Fatalf("bytes and reason: %+v", f)
+	}
+	if f := files(`{"ready":1,"total":2,"error":"<b>made up</b>"}`); f == nil || f.Error != "" {
+		t.Fatalf("an unknown reason: %+v", f)
+	}
+
 	// The client's people see it too; others do not.
 	root.mustUser("boss@gym", p(gym), []store.Role{{NodeID: gym, Role: "editor"}})
 	e.login("boss@gym").mustDo("GET", "/api/nodes/"+itoa(site)+"/content", nil, http.StatusOK, nil)

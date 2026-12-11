@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -27,6 +28,13 @@ class Syncer(
         fun onManifest(m: Manifest)
         fun onConnection(state: Connection)
         fun onFiles(ready: Int, total: Int)
+        fun onProgress(p: Progress) {}
+    }
+
+    /** How the downloads go: files and bytes on disk of the manifest's, and
+     *  why the last try failed ("" while all is well). The hub shows it. */
+    data class Progress(val ready: Int, val total: Int, val done: Long, val size: Long, val error: String = "") {
+        val percent get() = if (size > 0) (done * 100 / size).toInt() else 0
     }
 
     enum class Connection { OK, OFFLINE, BLOCKED }
@@ -39,8 +47,7 @@ class Syncer(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
     private var downloads: Job? = null
-    /** Files of the current manifest on disk, and how many it has: the hub shows it. */
-    @Volatile private var files: Pair<Int, Int>? = null
+    @Volatile private var progress: Progress? = null
 
     fun file(name: String) = File(media, name)
 
@@ -61,7 +68,10 @@ class Syncer(
                 try {
                     // The first call answers at once, so a fresh start reports itself quickly.
                     val report = info.toJson()
-                    files?.let { (ready, total) -> report.put("files", JSONObject().put("ready", ready).put("total", total)) }
+                    progress?.let { p ->
+                        report.put("files", JSONObject().put("ready", p.ready).put("total", p.total)
+                            .put("done_bytes", p.done).put("total_bytes", p.size).put("error", p.error))
+                    }
                     val (m, raw) = hub.sync(report, version, wait = version.isNotEmpty())
                     post { listener.onConnection(Connection.OK) }
                     backoff = 5_000L
@@ -87,29 +97,46 @@ class Syncer(
 
     fun stop() = scope.cancel()
 
-    /** Downloads the manifest's files in play order, retrying until all are
-     *  here, then drops the files no longer needed. */
+    /** Downloads the manifest's files, the small ones first so they play
+     *  while a long video still comes, retrying until all are here, then
+     *  drops the files no longer needed. */
     private fun fetch(m: Manifest) {
-        downloads?.cancel()
+        val previous = downloads
         downloads = scope.launch {
+            // One download at a time writes a file's part.
+            previous?.cancelAndJoin()
+            val size = m.files.sumOf { it.size }
+            fun report(error: String, current: Long = 0L) {
+                val here = m.files.filter { file(it.name).exists() }
+                val p = Progress(here.size, m.files.size, here.sumOf { it.size } + current, size, error)
+                progress = p
+                post { listener.onProgress(p) }
+            }
+            var error = ""
+            report(error)
             while (isActive) {
                 var failed = false
-                for (f in m.files) {
+                for (f in m.files.sortedBy { it.size }) {
                     val dest = file(f.name)
                     if (!dest.exists()) {
                         try {
-                            hub.download(f, dest)
+                            hub.download(f, dest, alive = { isActive }) { have -> report(error, have) }
                         } catch (e: Exception) {
+                            if (!isActive) return@launch
                             Log.w(App.TAG, "download failed: $e")
                             failed = true
+                            error = (e as? DownloadException)?.reason ?: "network"
                         }
                     }
+                    report(error)
                     val ready = m.files.count { file(it.name).exists() }
-                    files = ready to m.files.size
                     post { listener.onFiles(ready, m.files.size) }
                     if (!isActive) return@launch
                 }
-                if (!failed) break
+                if (!failed) {
+                    report("")
+                    break
+                }
                 delay(30_000L)
             }
             val keep = m.files.map { it.name }.toSet()

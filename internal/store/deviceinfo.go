@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"slices"
 )
 
 // DeviceInfo is what Marquee Player reports about the device it runs on.
@@ -43,7 +44,18 @@ type DeviceInfo struct {
 type FileCount struct {
 	Ready int `json:"ready"`
 	Total int `json:"total"`
+	// Bytes on disk of all the files, the one coming included, and of all
+	// together; 0 from players before 0.17.
+	DoneBytes  int64 `json:"done_bytes,omitempty"`
+	TotalBytes int64 `json:"total_bytes,omitempty"`
+	// Why the last download failed: one of DownloadErrors, "" while all is well.
+	Error string `json:"error,omitempty"`
 }
+
+// DownloadErrors are the reasons Marquee Player gives for a failed download:
+// no room on the device, the connection broke, the hub did not give the
+// file, or it came broken.
+var DownloadErrors = []string{"no_space", "network", "hub", "checksum"}
 
 // ParsedInfo decodes what Marquee Player reported; nil for other players and unknown data.
 func (d *Device) ParsedInfo() *DeviceInfo {
@@ -58,6 +70,10 @@ func (d *Device) ParsedInfo() *DeviceInfo {
 }
 
 func (s *Store) SetDeviceInfo(ctx context.Context, id int64, info DeviceInfo) error {
+	// The player's word is stored as it is, so only known reasons go in.
+	if f := info.Files; f != nil && !slices.Contains(DownloadErrors, f.Error) {
+		f.Error = ""
+	}
 	b, err := json.Marshal(info)
 	if err != nil {
 		return err
