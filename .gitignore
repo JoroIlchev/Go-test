@@ -8,3 +8,5 @@ marquee*.exe~
 marquee-linux*
 # Built from android/; ships next to marquee.exe, offered at /app.
 marquee-player.apk
+# Written by docs/build_manuals.py from docs/src/rakovodstvo.html.
+docs/src/gen-*.html
