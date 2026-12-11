@@ -137,7 +137,7 @@ func (h *Handler) serveIndex(w http.ResponseWriter, r *http.Request, d *store.De
 			return
 		}
 		refresh = policy.RefreshSec(now, h.cfg.Loc, d.ID)
-		body, versions, labels, err := h.campaignIndex(r.Context(), site, d.ID, now, refresh, requestBase(r, h.cfg.PublicURL))
+		body, versions, labels, err := h.campaignIndex(r.Context(), site, d, now, refresh, requestBase(r, h.cfg.PublicURL))
 		if err != nil {
 			h.fail(w, err)
 			return
@@ -227,8 +227,8 @@ func (h *Handler) pairPage(w http.ResponseWriter, r *http.Request) {
 // campaignIndex builds the SMIL for every live campaign targeting the device,
 // its site or one of the site's ancestors.
 // labels name the included versions ("Обедно меню v2") for the log.
-func (h *Handler) campaignIndex(ctx context.Context, site *store.Node, device int64, now time.Time, refresh int, base string) (body []byte, included []int64, labels []string, err error) {
-	seed := uint64(device)
+func (h *Handler) campaignIndex(ctx context.Context, site *store.Node, device *store.Device, now time.Time, refresh int, base string) (body []byte, included []int64, labels []string, err error) {
+	seed := uint64(device.ID)
 	playables, media, labelOf, err := h.live(ctx, site, device)
 	if err != nil || len(playables) == 0 {
 		return nil, nil, nil, err
@@ -248,7 +248,7 @@ func (h *Handler) campaignIndex(ctx context.Context, site *store.Node, device in
 
 // live resolves the live campaign versions targeting the site, one of its
 // ancestors or the device, the media they use and a label per version.
-func (h *Handler) live(ctx context.Context, site *store.Node, device int64) ([]campaign.Playable, map[int64]*store.Media, map[int64]campaign.Label, error) {
+func (h *Handler) live(ctx context.Context, site *store.Node, device *store.Device) ([]campaign.Playable, map[int64]*store.Media, map[int64]campaign.Label, error) {
 	return campaign.Live(ctx, h.store, h.cfg.Loc, site, device, h.log.Warn)
 }
 

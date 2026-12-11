@@ -21,12 +21,15 @@ type Spec struct {
 	Devices []int64 `json:"devices,omitempty"`
 	// Tags aim the campaign at every site under its node that carries one of
 	// these labels, now and later, whatever division the site is in.
-	Tags     []string `json:"tags,omitempty"`
-	Start    string   `json:"start"` // "2006-01-02T15:04" local time; empty = immediately
-	End      string   `json:"end"`   // empty = no end
-	Days     []int    `json:"days"`  // ISO weekdays; empty = every day
-	TimeFrom string   `json:"time_from"`
-	TimeTo   string   `json:"time_to"`
+	Tags []string `json:"tags,omitempty"`
+	// Screens narrows everything above to the screens of one shape:
+	// "landscape" or "portrait" (store.Device.Portrait); "" plays on all.
+	Screens  string `json:"screens,omitempty"`
+	Start    string `json:"start"` // "2006-01-02T15:04" local time; empty = immediately
+	End      string `json:"end"`   // empty = no end
+	Days     []int  `json:"days"`  // ISO weekdays; empty = every day
+	TimeFrom string `json:"time_from"`
+	TimeTo   string `json:"time_to"`
 	// Times are further daily windows besides TimeFrom-TimeTo.
 	Times    []schedule.Window `json:"times,omitempty"`
 	Priority int               `json:"priority"`        // -1 fallback (only when nothing else plays), 0 normal, 1 high (e.g. a sale that replaces normal content)
@@ -158,6 +161,9 @@ func (s Spec) ValidateDraft(loc *time.Location) error {
 	}
 	if s.Priority < FallbackPriority || s.Priority > 1 {
 		return fmt.Errorf("priority must be -1, 0 or 1")
+	}
+	if s.Screens != "" && s.Screens != "landscape" && s.Screens != "portrait" {
+		return fmt.Errorf("invalid screens %q", s.Screens)
 	}
 	if s.Order != "" && s.Order != "shuffle" {
 		return fmt.Errorf("invalid order %q", s.Order)

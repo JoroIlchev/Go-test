@@ -312,6 +312,33 @@ func (s *Server) writeCampaign(w http.ResponseWriter, r *http.Request, u *store.
 // targetDevices lists active devices under any of the target nodes, the
 // single screens picked and the sites under owner with one of the labels.
 func (s *Server) targetDevices(r *http.Request, spec campaign.Spec, owner *store.Node) ([]int64, error) {
+	ctx := r.Context()
+	if !owner.House {
+		// A client's campaign reaches only screens under its node: each is
+		// asked as its player would be.
+		devices, err := s.store.DevicesUnder(ctx, owner)
+		if err != nil {
+			return nil, err
+		}
+		sites := map[int64]*store.Node{}
+		var ids []int64
+		for _, d := range devices {
+			if d.Status != "active" || !d.NodeID.Valid {
+				continue
+			}
+			site := sites[d.NodeID.Int64]
+			if site == nil {
+				if site, err = s.store.Node(ctx, d.NodeID.Int64); err != nil {
+					return nil, err
+				}
+				sites[site.ID] = site
+			}
+			if campaign.Aimed(spec, owner.ID, site, d) {
+				ids = append(ids, d.ID)
+			}
+		}
+		return ids, nil
+	}
 	seen := map[int64]bool{}
 	var ids []int64
 	for _, id := range spec.Devices {
@@ -322,7 +349,7 @@ func (s *Server) targetDevices(r *http.Request, spec campaign.Spec, owner *store
 		if err != nil {
 			return nil, err
 		}
-		if d.Status == "active" && !seen[d.ID] {
+		if d.Status == "active" && !seen[d.ID] && (spec.Screens == "" || d.Portrait() == (spec.Screens == "portrait")) {
 			seen[d.ID] = true
 			ids = append(ids, d.ID)
 		}
@@ -355,7 +382,7 @@ func (s *Server) targetDevices(r *http.Request, spec campaign.Spec, owner *store
 			return nil, err
 		}
 		for _, d := range devs {
-			if d.Status == "active" && !seen[d.ID] {
+			if d.Status == "active" && !seen[d.ID] && (spec.Screens == "" || d.Portrait() == (spec.Screens == "portrait")) {
 				seen[d.ID] = true
 				ids = append(ids, d.ID)
 			}

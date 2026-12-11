@@ -4,6 +4,7 @@ import { ago, deviceState, formatBytes, isAdminOf, type TreeIndex, isStaff } fro
 import type { Selection } from "./App";
 import { Breadcrumb } from "./NodePanel";
 import { DeviceContentCard, useNodeContent } from "./DeviceContent";
+import { DeviceTagsCard } from "./SiteTags";
 import { locale, t } from "./i18n";
 
 interface Props {
@@ -50,6 +51,10 @@ export function DevicePanel({ me, idx, device: d, serverTime, playerApp, onChang
       {d.status === "active" && <DeviceContentCard c={content?.get(d.id)} serverTime={serverTime} onSelect={onSelect} />}
 
       {d.info && <Hardware info={d.info} chosen={d.storage ?? ""} playerApp={playerApp} staff={isStaff(me)} />}
+
+      {site && d.status === "active" && (
+        <DeviceTagsCard d={d} site={site} idx={idx} admin={isStaff(me) || isAdminOf(me, site, idx)} onChange={onChange} />
+      )}
 
       {isStaff(me) || (site && isAdminOf(me, site, idx)) ? <DeviceSettings d={d} me={me} idx={idx} onChange={onChange} onSelect={onSelect} /> : (
         <p className="muted">{t("Настройките на устройството се управляват от оператора на системата.")}</p>

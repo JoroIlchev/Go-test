@@ -208,4 +208,13 @@ export const campaigns: Record<string, string> = {
   "Още часове": "More hours",
   "Например закуска 07:00–10:00 и вечеря 18:00–22:00. Часовете може да минават след полунощ.": "For example breakfast 07:00–10:00 and dinner 18:00–22:00. Hours may run past midnight.",
   "Отметнато звено включва и всичко под него, също и бъдещи устройства. Отметнат телевизор получава кампанията само той — например часовник само на входа.": "A checked unit includes everything below it, future devices too. A checked screen gets the campaign on its own — a clock only at the entrance, say.",
+  "Само хоризонталните": "Landscape only",
+  "Само вертикалните": "Portrait only",
+  "Не е от избраната ориентация: кампанията не върви на него": "Not of the chosen orientation: the campaign does not play on it",
+  "Кампанията стига до {n} от {m} екрана тук.": "The campaign reaches {n} of {m} screens here.",
+  "1 екран": "1 screen",
+  "{n} екрана": "{n} screens",
+  "няма обекти и екрани": "no sites or screens",
+  "Кампания, насочена към етикет, се излъчва във всички обекти и екрани с него, в което и направление да са, включително в тези, които получат етикета по-късно.": "A campaign aimed at a label plays on every site and screen that carries it, whatever division it is in, including those that get the label later.",
+  "Етикет на екрана събира еднаквите екрани от всички обекти: кампания с етикета „Рецепция“ върви на всички екрани с него, а не на целия обект.": "A label on a screen gathers alike screens from every site: a campaign with the label “Reception” plays on every screen with it, not on the whole site.",
 };

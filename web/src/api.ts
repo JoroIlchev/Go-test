@@ -80,6 +80,8 @@ export interface Device {
   orientation: Orientation;
   /** Where Marquee Player keeps the files. */
   storage: Storage;
+  /** Labels on the screen, as on sites. */
+  tags?: string[];
   pairing_code?: string;
   auth_mode: "link" | "basic";
   auth_user: string;
@@ -248,8 +250,10 @@ export interface CampaignSpec {
   targets: number[];
   /** Single screens the campaign also plays on, besides the targets' screens. */
   devices?: number[];
-  /** Labels: every site under the campaign's node with one of them. */
+  /** Labels: every site and screen under the campaign's node with one of them. */
   tags?: string[];
+  /** Only the screens of this shape, among all of the above. */
+  screens?: "" | "landscape" | "portrait";
   start: string;
   end: string;
   days: number[] | null;

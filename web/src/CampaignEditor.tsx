@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fitWarnings } from "./deviceFit";
 import {
-  api, errorText, type CampaignDetail, type CampaignSpec, type CampaignVersion, type Media, type TimeWindow, type TreeNode, type User,
+  api, errorText, type CampaignDetail, type CampaignSpec, type CampaignVersion, type Device, type Media, type TimeWindow, type TreeNode, type User,
 } from "./api";
-import { can, formatDuration, type TreeIndex } from "./model";
+import { can, formatDuration, portrait, reaches, type TreeIndex } from "./model";
 import type { Selection } from "./App";
 import { StateBadge } from "./CampaignList";
 import { SlideshowDialog } from "./SlideshowDialog";
 import { SideZone, ZoneLoop, zoneRects } from "./SideZone";
 import { ClockCard, ClockFace } from "./ClockCard";
 import { lang, locale, t } from "./i18n";
-import { hasTag, TagPicker } from "./SiteTags";
+import { deviceHasTag, hasTag, TagPicker } from "./SiteTags";
 
 interface Props {
   me: User;
@@ -211,7 +211,7 @@ export function CampaignEditor({ me, idx, id, onSelect }: Props) {
           </div>
           <Playlist spec={spec} byId={byId} editable={editable} onChange={(items) => set({ items })} />
           <SequenceStrip spec={spec} seq={seq} byId={byId} />
-          <FitWarnings warnings={fitWarnings(spec, idx, byId)} />
+          <FitWarnings warnings={fitWarnings(spec, idx, byId, owner)} />
           <div className="grid2" style={{ marginTop: 12 }}>
             <label>{t("Ред на излъчване")}
               <select value={spec.order ?? ""} disabled={!editable} onChange={(e) => set({ order: e.target.value as CampaignSpec["order"] })}>
@@ -446,6 +446,9 @@ function Schedule({ spec, owner, idx, editable, onChange, onMove }: {
   };
   // A checked node or label covers its screens; they show as checked and fixed.
   const covered = (n: TreeNode) => idx.chain(n).some((x) => spec.targets.includes(x.id)) || (!house && hasTag(n, spec.tags));
+  const shapeOK = (d: Device) => !spec.screens || portrait(d) === (spec.screens === "portrait");
+  const screens = nodes.flatMap(({ node }) => node.kind === "site" ? idx.devicesUnder(node).filter((d) => d.status === "active") : []);
+  const reached = screens.filter((d) => reaches(spec, idx, d, owner)).length;
 
   return (
     <div className="card">
@@ -467,8 +470,15 @@ function Schedule({ spec, owner, idx, editable, onChange, onMove }: {
             </div>
           )}
           {nodes.length === 0 && <p className="muted small">{t("{n} звена", { n: spec.targets.length })}</p>}
-          {!house && <TagPicker sites={nodes.map((x) => x.node).filter((n) => n.kind === "site")} value={spec.tags} disabled={!editable}
+          {!house && <TagPicker sites={nodes.map((x) => x.node).filter((n) => n.kind === "site")} devices={screens} value={spec.tags} disabled={!editable}
             onChange={(tags) => onChange({ tags })} />}
+          <div className="shape-picker">
+            <span className="small strong">{t("Екрани")}</span>
+            {([["", "Всички"], ["landscape", "Само хоризонталните"], ["portrait", "Само вертикалните"]] as const).map(([v, label]) => (
+              <label key={v} className="radio small"><input type="radio" disabled={!editable} checked={(spec.screens ?? "") === v}
+                onChange={() => onChange({ screens: v || undefined })} />{t(label)}</label>
+            ))}
+          </div>
           {nodes.map(({ node, depth }) => (
             <div key={node.id}>
               <label className="check" style={{ paddingLeft: depth * 18 }}>
@@ -477,17 +487,22 @@ function Schedule({ spec, owner, idx, editable, onChange, onMove }: {
                 {!house && hasTag(node, spec.tags) && <span className="chip small">🏷 {t("по етикет")}</span>}
               </label>
               {node.kind === "site" && idx.devicesUnder(node).filter((d) => d.status === "active").map((d) => {
-                const viaNode = covered(node);
+                const viaTag = !house && deviceHasTag(d, spec.tags);
+                const viaNode = covered(node) || viaTag;
+                const fits = shapeOK(d);
                 return (
-                  <label key={`d${d.id}`} className="check small" style={{ paddingLeft: (depth + 1) * 18 }}>
+                  <label key={`d${d.id}`} className={"check small" + (fits ? "" : " off")} style={{ paddingLeft: (depth + 1) * 18 }}
+                    title={fits ? undefined : t("Не е от избраната ориентация: кампанията не върви на него")}>
                     <input type="checkbox" disabled={!editable || viaNode} checked={viaNode || picked.includes(d.id)} onChange={() => toggleDevice(d.id)} />
-                    📺 {d.name}
+                    📺 {d.name} <span className="muted small">{portrait(d) ? t("вертикален") : t("хоризонтален")}</span>
+                    {viaTag && <span className="chip small">🏷 {t("по етикет")}</span>}
                   </label>
                 );
               })}
             </div>
           ))}
           <p className="muted small">{t("Отметнато звено включва и всичко под него, също и бъдещи устройства. Отметнат телевизор получава кампанията само той — например часовник само на входа.")}</p>
+          {screens.length > 0 && <p className="small strong">{t("Кампанията стига до {n} от {m} екрана тук.", { n: reached, m: screens.length })}</p>}
         </fieldset>
 
         <fieldset>

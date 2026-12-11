@@ -66,7 +66,7 @@ func (s *Server) nodeContent(w http.ResponseWriter, r *http.Request) {
 			}
 			sites[site.ID] = site
 		}
-		playables, media, labels, err := campaign.Live(ctx, s.store, s.loc, site, d.ID, func(string, ...any) {})
+		playables, media, labels, err := campaign.Live(ctx, s.store, s.loc, site, d, func(string, ...any) {})
 		if err != nil {
 			s.fail(w, err)
 			return

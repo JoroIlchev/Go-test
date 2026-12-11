@@ -23,12 +23,9 @@ func (l Label) String() string { return fmt.Sprintf("%s v%d", l.Name, l.Number) 
 // Live gathers the approved campaigns that play on the device at site: those
 // aimed at the site or a unit above it, or at the device itself. A broken
 // campaign is skipped and reported through warn.
-func Live(ctx context.Context, st *store.Store, loc *time.Location, site *store.Node, device int64,
+func Live(ctx context.Context, st *store.Store, loc *time.Location, site *store.Node, device *store.Device,
 	warn func(msg string, args ...any)) ([]Playable, map[int64]*store.Media, map[int64]Label, error) {
-	onPath := map[int64]bool{}
-	for _, id := range site.AncestorIDs() {
-		onPath[id] = true
-	}
+	onPath := pathOf(site)
 	campaigns, versions, err := st.LiveCampaigns(ctx, site.ClientID)
 	if err != nil {
 		return nil, nil, nil, err
@@ -46,23 +43,16 @@ func Live(ctx context.Context, st *store.Store, loc *time.Location, site *store.
 			warn("Повредена кампания, пропуска се", "версия", v.ID, "грешка", err)
 			continue
 		}
-		// A client's campaign plays only under its own node: a version
-		// published before its targets moved elsewhere in the tree stays put.
-		if c := byID[v.CampaignID]; c != nil && c.ClientID == site.ClientID && !onPath[c.NodeID] {
+		c := byID[v.CampaignID]
+		if c == nil {
 			continue
 		}
-		targeted := slices.Contains(spec.Devices, device)
-		for _, t := range spec.Targets {
-			if onPath[t] {
-				targeted = true
-				break
-			}
+		// A client's campaign plays only under its own node: a version
+		// published before its targets moved elsewhere in the tree stays put.
+		if c.ClientID == site.ClientID && !onPath[c.NodeID] {
+			continue
 		}
-		// A label reaches the sites under the campaign's own node.
-		if c := byID[v.CampaignID]; c != nil && len(spec.Tags) > 0 && onPath[c.NodeID] && site.HasTag(spec.Tags) {
-			targeted = true
-		}
-		if !targeted {
+		if !aimed(spec, c.NodeID, onPath, site, device) {
 			continue
 		}
 		rule, err := spec.Rule(loc)
@@ -86,4 +76,36 @@ func Live(ctx context.Context, st *store.Store, loc *time.Location, site *store.
 		return nil, nil, nil, err
 	}
 	return playables, media, labelOf, nil
+}
+
+// Aimed tells whether a campaign of the node owner with spec reaches the
+// screen d at site: aimed at the site, a node above it or the screen itself,
+// or at a label of the site or the screen (for a campaign whose node is above
+// them), and of the chosen shape.
+func Aimed(spec Spec, owner int64, site *store.Node, d *store.Device) bool {
+	return aimed(spec, owner, pathOf(site), site, d)
+}
+
+func aimed(spec Spec, owner int64, onPath map[int64]bool, site *store.Node, d *store.Device) bool {
+	if spec.Screens != "" && d.Portrait() != (spec.Screens == "portrait") {
+		return false
+	}
+	if slices.Contains(spec.Devices, d.ID) {
+		return true
+	}
+	for _, t := range spec.Targets {
+		if onPath[t] {
+			return true
+		}
+	}
+	return len(spec.Tags) > 0 && onPath[owner] && (site.HasTag(spec.Tags) || d.HasTag(spec.Tags))
+}
+
+// pathOf is the site and every node above it.
+func pathOf(site *store.Node) map[int64]bool {
+	onPath := map[int64]bool{}
+	for _, id := range site.AncestorIDs() {
+		onPath[id] = true
+	}
+	return onPath
 }

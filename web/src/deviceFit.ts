@@ -1,15 +1,12 @@
 import type { CampaignSpec, Device, Media } from "./api";
-import { formatBytes, type TreeIndex } from "./model";
+import { formatBytes, reaches, type TreeIndex } from "./model";
+import type { TreeNode } from "./api";
 import { t } from "./i18n";
 
 /** Problems the campaign will have on the targeted screens, from what the
  *  Marquee Player reported about them (other players report nothing). */
-export function fitWarnings(spec: CampaignSpec, idx: TreeIndex, byId: Map<number, Media>): string[] {
-  const devices = idx.devices.filter((d) => {
-    if (!d.info || d.status !== "active" || d.node_id === null) return false;
-    const site = idx.byId.get(d.node_id);
-    return !!site && idx.chain(site).some((n) => spec.targets.includes(n.id));
-  });
+export function fitWarnings(spec: CampaignSpec, idx: TreeIndex, byId: Map<number, Media>, owner?: TreeNode): string[] {
+  const devices = idx.devices.filter((d) => !!d.info && d.status === "active" && reaches(spec, idx, d, owner));
   if (devices.length === 0) return [];
 
   const files = new Map<number, Media>();

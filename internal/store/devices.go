@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -36,6 +37,40 @@ type Device struct {
 	Orientation string `json:"orientation"`
 	// Where Marquee Player keeps the files; see Storages.
 	Storage string `json:"storage"`
+	// Tags label the screen ("Рецепция", "Тотем") as Node.Tags label sites.
+	Tags []string `json:"tags"`
+}
+
+// HasTag reports whether the screen carries any of tags, ignoring case.
+func (d *Device) HasTag(tags []string) bool {
+	for _, a := range d.Tags {
+		for _, b := range tags {
+			if strings.EqualFold(a, b) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Portrait tells whether the screen shows its content upright and taller
+// than wide: held in portrait, or a landscape screen turned by 90 degrees
+// (a TV on its side). A screen that reported nothing counts as a landscape
+// TV.
+func (d *Device) Portrait() bool {
+	tall := false
+	if i := d.ParsedInfo(); i != nil {
+		tall = i.ScreenH > i.ScreenW
+	}
+	switch d.Orientation {
+	case "portrait":
+		return true
+	case "landscape":
+		return false
+	case "rotate90", "rotate270":
+		return !tall
+	}
+	return tall
 }
 
 // Storages are where Marquee Player can keep the files: "" in the device's
@@ -64,16 +99,19 @@ var ErrNotFound = errors.New("not found")
 
 const deviceCols = `id, node_id, uuid, name, token, pairing_code, status, auth_mode,
 	auth_user, auth_pass_hash, user_agent, last_ip, last_seen_at, created_at, next_check_at, offline_since, info,
-	served_versions, served_at, orientation, storage`
+	served_versions, served_at, orientation, storage, tags`
 
 func scanDevice(row interface{ Scan(...any) error }) (*Device, error) {
 	var d Device
+	var tags string
 	err := row.Scan(&d.ID, &d.NodeID, &d.UUID, &d.Name, &d.Token, &d.PairingCode, &d.Status,
 		&d.AuthMode, &d.AuthUser, &d.AuthPassHash, &d.UserAgent, &d.LastIP, &d.LastSeenAt, &d.CreatedAt,
-		&d.NextCheckAt, &d.OfflineSince, &d.Info, &d.ServedVersions, &d.ServedAt, &d.Orientation, &d.Storage)
+		&d.NextCheckAt, &d.OfflineSince, &d.Info, &d.ServedVersions, &d.ServedAt, &d.Orientation, &d.Storage, &tags)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
+	d.Tags = []string{}
+	json.Unmarshal([]byte(tags), &d.Tags)
 	return &d, err
 }
 
@@ -192,6 +230,7 @@ type DeviceUpdate struct {
 	RotateToken  bool
 	Orientation  *string
 	Storage      *string
+	Tags         *[]string
 }
 
 func (s *Store) UpdateDevice(ctx context.Context, id int64, upd DeviceUpdate) (*Device, error) {
@@ -233,6 +272,19 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, upd DeviceUpdate) (*
 		}
 		add("storage", *upd.Storage)
 	}
+	if upd.Tags != nil {
+		tags := CleanTags(*upd.Tags)
+		if len(tags) > MaxTags {
+			return nil, ErrInvalidArg
+		}
+		for _, t := range tags {
+			if len([]rune(t)) > MaxTagLen {
+				return nil, ErrInvalidArg
+			}
+		}
+		js, _ := json.Marshal(tags)
+		add("tags", string(js))
+	}
 	if len(sets) > 0 {
 		args = append(args, id)
 		if _, err := s.db.ExecContext(ctx,
@@ -248,7 +300,7 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, upd DeviceUpdate) (*
 		return nil, err
 	}
 	// A player waiting on its sync gets the change at once.
-	if upd.Site != nil || upd.Status != nil || upd.Orientation != nil || upd.Storage != nil {
+	if upd.Site != nil || upd.Status != nil || upd.Orientation != nil || upd.Storage != nil || upd.Tags != nil {
 		s.notify()
 	}
 	if upd.Site != nil || upd.Status != nil {

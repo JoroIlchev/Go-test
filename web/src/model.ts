@@ -1,4 +1,4 @@
-import type { Device, Kind, Plan, Role, TreeNode, User } from "./api";
+import type { CampaignSpec, Device, Kind, Plan, Role, TreeNode, User } from "./api";
 import { t } from "./i18n";
 
 // Getters: the label follows the current language.
@@ -75,6 +75,36 @@ export const managesClient = (u: User, clientId: number) =>
   u.is_super || (u.is_manager && (u.all_clients || u.clients.includes(clientId)));
 
 /** Mirrors auth.Can on the server; the server still enforces it. */
+/** Whether the screen shows its content taller than wide: held in portrait,
+ *  or a landscape screen turned by 90 degrees. As store.Device.Portrait. */
+export function portrait(d: Device): boolean {
+  const tall = !!d.info && d.info.screen_h > d.info.screen_w;
+  switch (d.orientation) {
+    case "portrait": return true;
+    case "landscape": return false;
+    case "rotate90": case "rotate270": return !tall;
+  }
+  return tall;
+}
+
+const sameTag = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
+
+/** Whether the campaign reaches the screen, as campaign.Aimed decides on the
+ *  hub: by a node at or above its site, by the screen itself, or by a label
+ *  of the site or the screen under the campaign's node; and of its shape. */
+export function reaches(spec: CampaignSpec, idx: TreeIndex, d: Device, owner?: TreeNode): boolean {
+  if (d.node_id === null) return false;
+  const site = idx.byId.get(d.node_id);
+  if (!site) return false;
+  if (spec.screens && portrait(d) !== (spec.screens === "portrait")) return false;
+  if (spec.devices?.includes(d.id)) return true;
+  const chain = idx.chain(site);
+  if (chain.some((n) => spec.targets.includes(n.id))) return true;
+  const tags = spec.tags ?? [];
+  if (!owner || owner.house || tags.length === 0 || !chain.some((n) => n.id === owner.id)) return false;
+  return [...(site.tags ?? []), ...(d.tags ?? [])].some((a) => tags.some((b) => sameTag(a, b)));
+}
+
 export function can(u: User, n: TreeNode, idx: TreeIndex, p: Perm): boolean {
   if (managesClient(u, n.client_id)) return true;
   if (u.client_id !== n.client_id) return false;
