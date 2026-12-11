@@ -32,6 +32,7 @@ func init() {
 		"Свързано устройство":                 "Device paired",
 		"Добавено устройство":                 "Device added",
 		"Променено устройство":                "Device changed",
+		"Премахнато устройство":               "Device removed",
 		"Създаден потребител":                 "User created",
 		"Променен потребител":                 "User changed",
 		"Добавен в екипа":                     "Added to the team",

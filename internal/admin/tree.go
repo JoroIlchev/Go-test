@@ -538,3 +538,38 @@ func (s *Server) updateDevice(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, "device.update", 0, "device "+strconv.FormatInt(id, 10))
 	writeJSON(w, http.StatusOK, toDeviceDTO(d, u, s.hubURL(r.Context())))
 }
+
+// removeDevice takes a screen off its site for good (see store.UnpairDevice);
+// whoever admins that site may do it, as they may pair one there.
+func (s *Server) removeDevice(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	id, ok := pathID(r)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, "bad id")
+		return
+	}
+	cur, err := s.store.Device(r.Context(), id)
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	if !cur.NodeID.Valid {
+		writeErr(w, http.StatusConflict, "the device is not on a site")
+		return
+	}
+	site, err := s.store.Node(r.Context(), cur.NodeID.Int64)
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	if !auth.Can(u, site, auth.PermAdmin) {
+		forbidden(w)
+		return
+	}
+	if _, err := s.store.UnpairDevice(r.Context(), id); err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	s.audit(r, "device.remove", site.ID, cur.Name)
+	w.WriteHeader(http.StatusNoContent)
+}

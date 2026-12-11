@@ -56,6 +56,9 @@ export const devices: Record<string, string> = {
   "Устройството е активирано.": "The device is activated.",
   "Активирай": "Activate",
   "Блокираното устройство спира да получава съдържание. Продължаваме?": "A blocked device stops receiving content. Continue?",
+  "Устройството изчезва от списъка и спира да получава съдържание. Плейърът може да се свърже отново с нов код. Продължаваме?":
+    "The device leaves the list and stops receiving content. The player can be paired again with a new code. Continue?",
+  "Премахни устройството": "Remove the device",
   "Устройството е блокирано.": "The device is blocked.",
   "Блокирай": "Block",
 

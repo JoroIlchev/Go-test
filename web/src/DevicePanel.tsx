@@ -51,7 +51,7 @@ export function DevicePanel({ me, idx, device: d, serverTime, playerApp, onChang
 
       {d.info && <Hardware info={d.info} playerApp={playerApp} staff={isStaff(me)} />}
 
-      {isStaff(me) || (site && isAdminOf(me, site, idx)) ? <DeviceSettings d={d} me={me} idx={idx} onChange={onChange} /> : (
+      {isStaff(me) || (site && isAdminOf(me, site, idx)) ? <DeviceSettings d={d} me={me} idx={idx} onChange={onChange} onSelect={onSelect} /> : (
         <p className="muted">{t("Настройките на устройството се управляват от оператора на системата.")}</p>
       )}
     </section>
@@ -92,8 +92,10 @@ function Hardware({ info: i, playerApp, staff }: { info: DeviceInfo; playerApp?:
 }
 
 /** The operator's people set everything; the client's admins name the
- *  screen and move it between the sites they admin. */
-function DeviceSettings({ d, me, idx, onChange }: { d: Device; me: User; idx: TreeIndex; onChange: () => Promise<void> }) {
+ *  screen, move it between the sites they admin and remove it. */
+function DeviceSettings({ d, me, idx, onChange, onSelect }: {
+  d: Device; me: User; idx: TreeIndex; onChange: () => Promise<void>; onSelect: (s: Selection) => void;
+}) {
   const staff = isStaff(me);
   const sites = staff ? idx.sites() : idx.sites().filter((s) => isAdminOf(me, s, idx));
   const [name, setName] = useState(d.name);
@@ -111,6 +113,19 @@ function DeviceSettings({ d, me, idx, onChange }: { d: Device; me: User; idx: Tr
       await api("PATCH", `/api/devices/${d.id}`, body);
       await onChange();
       setMsg(ok);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+
+  async function remove() {
+    if (!confirm(t("Устройството изчезва от списъка и спира да получава съдържание. Плейърът може да се свърже отново с нов код. Продължаваме?"))) return;
+    setError("");
+    setMsg("");
+    try {
+      await api("DELETE", `/api/devices/${d.id}`);
+      if (d.node_id !== null) onSelect({ type: "node", id: d.node_id });
+      await onChange();
     } catch (e) {
       setError(errorText(e));
     }
@@ -157,7 +172,10 @@ function DeviceSettings({ d, me, idx, onChange }: { d: Device; me: User; idx: Tr
         </fieldset>}
         {error && <div className="error">{error}</div>}
         {msg && <div className="ok">{msg}</div>}
-        <div className="buttons"><button className="primary">{t("Запази")}</button></div>
+        <div className="buttons">
+          <button className="primary">{t("Запази")}</button>
+          <button type="button" className="ghost danger" onClick={remove}>{t("Премахни устройството")}</button>
+        </div>
       </form>
 
       {staff && <div className="card">

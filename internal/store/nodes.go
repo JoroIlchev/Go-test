@@ -187,16 +187,19 @@ func (s *Store) RenameNode(ctx context.Context, id int64, name string) error {
 	return err
 }
 
-// DeleteNode removes an empty node. Anything with children or devices is
-// refused so a mis-click cannot wipe a customer's setup.
+// DeleteNode removes an empty node. Anything with children, devices,
+// campaigns or files is refused so a mis-click cannot wipe a customer's
+// setup (and the last two would trip their foreign keys anyway).
 func (s *Store) DeleteNode(ctx context.Context, id int64) error {
-	var children, devices int
+	var children, devices, campaigns, files int
 	if err := s.db.QueryRowContext(ctx,
 		`SELECT (SELECT COUNT(*) FROM nodes WHERE parent_id = ?),
-		        (SELECT COUNT(*) FROM devices WHERE node_id = ?)`, id, id).Scan(&children, &devices); err != nil {
+		        (SELECT COUNT(*) FROM devices WHERE node_id = ?),
+		        (SELECT COUNT(*) FROM campaigns WHERE node_id = ?),
+		        (SELECT COUNT(*) FROM media WHERE node_id = ?)`, id, id, id, id).Scan(&children, &devices, &campaigns, &files); err != nil {
 		return err
 	}
-	if children > 0 || devices > 0 {
+	if children > 0 || devices > 0 || campaigns > 0 || files > 0 {
 		return ErrNotEmpty
 	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM nodes WHERE id = ?`, id)

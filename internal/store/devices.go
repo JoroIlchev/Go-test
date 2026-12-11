@@ -228,6 +228,34 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, upd DeviceUpdate) (*
 	return d, nil
 }
 
+// UnpairDevice takes the device off its site: it leaves the client's lists
+// and is no longer billed, while its history stays for past months. A
+// player that registered itself waits again with a new code, so the same
+// screen can be paired anew; a link device has nothing to come back with
+// and is blocked. Either way its old link stops working.
+func (s *Store) UnpairDevice(ctx context.Context, id int64) (*Device, error) {
+	for attempt := 0; attempt < 5; attempt++ {
+		_, err := s.db.ExecContext(ctx,
+			`UPDATE devices SET node_id = NULL, status = CASE WHEN uuid IS NULL THEN 'blocked' ELSE 'pending' END,
+			        token = ?, pairing_code = ?, next_check_at = NULL, offline_since = NULL,
+			        served_versions = '', served_at = NULL
+			 WHERE id = ?`, newToken(), newPairingCode(), id)
+		if err == nil {
+			d, err := s.Device(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			s.recordHistory(ctx, d.ID, nil, d.Status)
+			return d, nil
+		}
+		// Token or pairing code collision: retry with fresh random values.
+		if !strings.Contains(err.Error(), "UNIQUE") {
+			return nil, err
+		}
+	}
+	return nil, errors.New("could not allocate unique device token")
+}
+
 func (s *Store) recordHistory(ctx context.Context, deviceID int64, site *Node, status string) {
 	var nodeID, clientID any
 	if site != nil {

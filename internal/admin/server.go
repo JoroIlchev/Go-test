@@ -126,6 +126,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) *Server {
 	s.mux.Handle("POST /api/devices/pair", s.authed(s.pairDevice))
 	s.mux.Handle("POST /api/devices", s.authed(s.createLinkDevice))
 	s.mux.Handle("PATCH /api/devices/{id}", s.authed(s.updateDevice))
+	s.mux.Handle("DELETE /api/devices/{id}", s.authed(s.removeDevice))
 
 	s.mux.Handle("GET /api/users", s.authed(s.listUsers))
 	s.mux.Handle("POST /api/users", s.authed(s.createUser))
@@ -381,7 +382,7 @@ func (s *Server) storeErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not found")
 	case errors.Is(err, store.ErrNotEmpty):
-		writeErr(w, http.StatusConflict, "not empty: remove children and devices first")
+		writeErr(w, http.StatusConflict, "not empty: remove children, devices, campaigns and files first")
 	case errors.Is(err, store.ErrInUse):
 		writeErr(w, http.StatusConflict, "used in a campaign")
 	case errors.Is(err, store.ErrDuplicate):

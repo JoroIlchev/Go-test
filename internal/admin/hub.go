@@ -95,6 +95,7 @@ var actionLabels = map[string]string{
 	"device.pair":        "Свързано устройство",
 	"device.create":      "Добавено устройство",
 	"device.update":      "Променено устройство",
+	"device.remove":      "Премахнато устройство",
 	"user.create":        "Създаден потребител",
 	"user.update":        "Променен потребител",
 	"staff.create":       "Добавен в екипа",

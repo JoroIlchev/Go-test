@@ -64,3 +64,23 @@ func TestClientPlan(t *testing.T) {
 		t.Fatalf("plan on a division: %d", code)
 	}
 }
+
+// A node that still owns a campaign or a file is refused with the same
+// "not empty" answer as one with children or devices, not a database error.
+func TestDeleteNodeWithContent(t *testing.T) {
+	e := newEnv(t)
+	root := e.login("root@hub")
+	gym := root.mustNode(nil, "client", "Gym")
+	withCampaign := root.mustNode(p(gym), "group", "Floor 2")
+	withFile := root.mustNode(p(gym), "group", "Floor 3")
+	root.mustDo("POST", "/api/campaigns", map[string]any{"node_id": withCampaign, "name": "ad"}, http.StatusCreated, nil)
+	if code, res := root.upload(withFile, "logo.png", testPNG(8, 8)); code != http.StatusOK || res[0].Error != "" {
+		t.Fatalf("upload: %d %+v", code, res)
+	}
+	for _, id := range []int64{withCampaign, withFile} {
+		if code, body := root.do("DELETE", "/api/nodes/"+itoa(id), nil, nil); code != http.StatusConflict ||
+			!strings.Contains(body, "campaigns and files") {
+			t.Fatalf("delete node %d: %d %s", id, code, body)
+		}
+	}
+}
