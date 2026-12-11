@@ -18,12 +18,15 @@ type Spec struct {
 	Targets []int64 `json:"targets"` // nodes the campaign plays on (and everything below them)
 	// Devices are single screens the campaign also plays on, for when only
 	// some of a site's screens should show it.
-	Devices  []int64 `json:"devices,omitempty"`
-	Start    string  `json:"start"` // "2006-01-02T15:04" local time; empty = immediately
-	End      string  `json:"end"`   // empty = no end
-	Days     []int   `json:"days"`  // ISO weekdays; empty = every day
-	TimeFrom string  `json:"time_from"`
-	TimeTo   string  `json:"time_to"`
+	Devices []int64 `json:"devices,omitempty"`
+	// Tags aim the campaign at every site under its node that carries one of
+	// these labels, now and later, whatever division the site is in.
+	Tags     []string `json:"tags,omitempty"`
+	Start    string   `json:"start"` // "2006-01-02T15:04" local time; empty = immediately
+	End      string   `json:"end"`   // empty = no end
+	Days     []int    `json:"days"`  // ISO weekdays; empty = every day
+	TimeFrom string   `json:"time_from"`
+	TimeTo   string   `json:"time_to"`
 	// Times are further daily windows besides TimeFrom-TimeTo.
 	Times    []schedule.Window `json:"times,omitempty"`
 	Priority int               `json:"priority"`        // 0 normal, 1 high (e.g. a sale that replaces normal content)
@@ -222,7 +225,7 @@ func (s Spec) ValidatePublish(loc *time.Location) error {
 	if len(s.Items) == 0 {
 		return fmt.Errorf("the playlist is empty")
 	}
-	if len(s.Targets) == 0 && len(s.Devices) == 0 {
+	if len(s.Targets) == 0 && len(s.Devices) == 0 && len(s.Tags) == 0 {
 		return fmt.Errorf("choose where the campaign plays")
 	}
 	if s.Zone != nil && len(s.Zone.Items) == 0 {

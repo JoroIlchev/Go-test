@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"marquee/internal/i18n"
 	"strconv"
@@ -25,6 +26,9 @@ type Node struct {
 	// it may have (0 = no limit).
 	SelfTree bool `json:"self_tree"`
 	MaxSites int  `json:"max_sites"`
+	// Tags label a site ("Мол", "Голяма зала") so a campaign can play on
+	// every site with the label, whatever division it is in.
+	Tags []string `json:"tags"`
 }
 
 var (
@@ -48,14 +52,17 @@ func (n *Node) AncestorIDs() []int64 {
 // IsUnder reports whether n is anc or one of its descendants.
 func (n *Node) IsUnder(anc *Node) bool { return strings.HasPrefix(n.Path, anc.Path) }
 
-const nodeCols = `id, parent_id, client_id, kind, name, path, created_at, house, self_tree, max_sites`
+const nodeCols = `id, parent_id, client_id, kind, name, path, created_at, house, self_tree, max_sites, tags`
 
 func scanNode(row interface{ Scan(...any) error }) (*Node, error) {
 	var n Node
-	err := row.Scan(&n.ID, &n.ParentID, &n.ClientID, &n.Kind, &n.Name, &n.Path, &n.CreatedAt, &n.House, &n.SelfTree, &n.MaxSites)
+	var tags string
+	err := row.Scan(&n.ID, &n.ParentID, &n.ClientID, &n.Kind, &n.Name, &n.Path, &n.CreatedAt, &n.House, &n.SelfTree, &n.MaxSites, &tags)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
+	n.Tags = []string{}
+	json.Unmarshal([]byte(tags), &n.Tags)
 	return &n, err
 }
 
@@ -185,6 +192,59 @@ func (s *Store) RenameNode(ctx context.Context, id int64, name string) error {
 	}
 	_, err := s.db.ExecContext(ctx, `UPDATE nodes SET name = ? WHERE id = ?`, name, id)
 	return err
+}
+
+// Limits for a site's labels.
+const (
+	MaxTags   = 20
+	MaxTagLen = 40
+)
+
+// CleanTags trims the labels, folds runs of spaces and drops empty ones and
+// repeats that differ only in case, keeping the first spelling.
+func CleanTags(in []string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, t := range in {
+		t = strings.Join(strings.Fields(t), " ")
+		if t == "" || seen[strings.ToLower(t)] {
+			continue
+		}
+		seen[strings.ToLower(t)] = true
+		out = append(out, t)
+	}
+	return out
+}
+
+// SetNodeTags replaces a site's labels.
+func (s *Store) SetNodeTags(ctx context.Context, id int64, tags []string) error {
+	tags = CleanTags(tags)
+	if len(tags) > MaxTags {
+		return ErrInvalidArg
+	}
+	for _, t := range tags {
+		if len([]rune(t)) > MaxTagLen {
+			return ErrInvalidArg
+		}
+	}
+	js, _ := json.Marshal(tags)
+	if _, err := s.db.ExecContext(ctx, `UPDATE nodes SET tags = ? WHERE id = ?`, string(js), id); err != nil {
+		return err
+	}
+	s.notify() // the site's screens may now get campaigns aimed at a label
+	return nil
+}
+
+// HasTag reports whether the node carries any of tags, ignoring case.
+func (n *Node) HasTag(tags []string) bool {
+	for _, a := range n.Tags {
+		for _, b := range tags {
+			if strings.EqualFold(a, b) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // DeleteNode removes an empty node. Anything with children, devices,

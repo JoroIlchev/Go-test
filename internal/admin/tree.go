@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"marquee/internal/auth"
@@ -13,12 +14,13 @@ import (
 )
 
 type nodeDTO struct {
-	ID       int64  `json:"id"`
-	ParentID *int64 `json:"parent_id"`
-	ClientID int64  `json:"client_id"`
-	Kind     string `json:"kind"`
-	Name     string `json:"name"`
-	House    bool   `json:"house,omitempty"`
+	ID       int64    `json:"id"`
+	ParentID *int64   `json:"parent_id"`
+	ClientID int64    `json:"client_id"`
+	Kind     string   `json:"kind"`
+	Name     string   `json:"name"`
+	House    bool     `json:"house,omitempty"`
+	Tags     []string `json:"tags,omitempty"`
 }
 
 // planDTO is a client's plan, as the tree hands it out per client.
@@ -54,7 +56,7 @@ type deviceDTO struct {
 }
 
 func toNodeDTO(n *store.Node) nodeDTO {
-	d := nodeDTO{ID: n.ID, ClientID: n.ClientID, Kind: n.Kind, Name: n.Name, House: n.House}
+	d := nodeDTO{ID: n.ID, ClientID: n.ClientID, Kind: n.Kind, Name: n.Name, House: n.House, Tags: n.Tags}
 	if n.ParentID.Valid {
 		d.ParentID = &n.ParentID.Int64
 	}
@@ -327,6 +329,33 @@ func (s *Server) renameNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, "node.rename", id, n.Name+" -> "+in.Name)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// setNodeTags replaces a site's labels; the site's admins set them.
+func (s *Server) setNodeTags(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	n := s.pathNode(w, r)
+	if n == nil {
+		return
+	}
+	if !auth.Can(u, n, auth.PermAdmin) {
+		forbidden(w)
+		return
+	}
+	if n.Kind != "site" {
+		writeErr(w, http.StatusBadRequest, "labels go on sites")
+		return
+	}
+	var in struct{ Tags []string }
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if err := s.store.SetNodeTags(r.Context(), n.ID, in.Tags); err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	s.audit(r, "node.tags", n.ID, strings.Join(store.CleanTags(in.Tags), ", "))
 	w.WriteHeader(http.StatusNoContent)
 }
 

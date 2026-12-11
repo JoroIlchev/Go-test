@@ -10,6 +10,7 @@ import { SlideshowDialog } from "./SlideshowDialog";
 import { SideZone, ZoneLoop, zoneRects } from "./SideZone";
 import { ClockCard, ClockFace } from "./ClockCard";
 import { lang, locale, t } from "./i18n";
+import { hasTag, TagPicker } from "./SiteTags";
 
 interface Props {
   me: User;
@@ -436,8 +437,8 @@ function Schedule({ spec, owner, idx, editable, onChange, onMove }: {
     const next = picked.includes(id) ? picked.filter((d) => d !== id) : [...picked, id];
     onChange({ devices: next.length ? next : undefined });
   };
-  // A checked node covers its screens; they show as checked and fixed.
-  const covered = (n: TreeNode) => idx.chain(n).some((x) => spec.targets.includes(x.id));
+  // A checked node or label covers its screens; they show as checked and fixed.
+  const covered = (n: TreeNode) => idx.chain(n).some((x) => spec.targets.includes(x.id)) || (!house && hasTag(n, spec.tags));
 
   return (
     <div className="card">
@@ -459,11 +460,14 @@ function Schedule({ spec, owner, idx, editable, onChange, onMove }: {
             </div>
           )}
           {nodes.length === 0 && <p className="muted small">{t("{n} звена", { n: spec.targets.length })}</p>}
+          {!house && <TagPicker sites={nodes.map((x) => x.node).filter((n) => n.kind === "site")} value={spec.tags} disabled={!editable}
+            onChange={(tags) => onChange({ tags })} />}
           {nodes.map(({ node, depth }) => (
             <div key={node.id}>
               <label className="check" style={{ paddingLeft: depth * 18 }}>
                 <input type="checkbox" disabled={!editable} checked={spec.targets.includes(node.id)} onChange={() => toggleTarget(node.id)} />
                 {node.name} <span className="muted small">{t("{n} устр.", { n: idx.devicesUnder(node).length })}</span>
+                {!house && hasTag(node, spec.tags) && <span className="chip small">🏷 {t("по етикет")}</span>}
               </label>
               {node.kind === "site" && idx.devicesUnder(node).filter((d) => d.status === "active").map((d) => {
                 const viaNode = covered(node);

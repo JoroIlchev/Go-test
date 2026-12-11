@@ -48,6 +48,8 @@ export interface TreeNode {
   name: string;
   /** The operator's own ads ("Моята реклама"), super admins only. */
   house?: boolean;
+  /** A site's labels, which campaigns can aim at. */
+  tags?: string[];
 }
 
 /** A screen's campaigns for now, today and tomorrow, and whether it got them. */
@@ -224,6 +226,8 @@ export interface CampaignSpec {
   targets: number[];
   /** Single screens the campaign also plays on, besides the targets' screens. */
   devices?: number[];
+  /** Labels: every site under the campaign's node with one of them. */
+  tags?: string[];
   start: string;
   end: string;
   days: number[] | null;
@@ -540,6 +544,9 @@ const messages: Record<string, string> = {
   "a plan is set on a client": "Пакетът се задава на клиент",
   "bad number of sites": "Невалиден брой обекти",
   "targets must be within the campaign's node": "Може да се излъчва само в звеното на кампанията и под него",
+  "labels go on sites": "Етикети се слагат само на обекти",
+  "labels are for a client's own campaigns": "Етикетите са за кампаниите на клиентите",
+  "a label is empty": "Има празен етикет",
   "stop the campaign before deleting it": "Първо спрете кампанията",
   "a campaign moves up to a node above it": "Кампанията може да се премести само в звено над нея",
   "version is not waiting for approval": "Тази версия вече е прегледана",

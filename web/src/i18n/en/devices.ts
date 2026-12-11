@@ -143,6 +143,12 @@ export const devices: Record<string, string> = {
   "Файлове": "Files",
   "{ready} от {total} изтеглени": "{ready} of {total} downloaded",
   "Код от екрана": "Code on the screen",
+  "Етикети": "Labels",
+  "Няма етикети.": "No labels.",
+  "Махни етикета": "Remove the label",
+  "напр. Мол": "e.g. Mall",
+  "Добави етикет": "Add a label",
+  "Кампания, насочена към етикет, се излъчва във всички обекти с него, в което и направление да са, включително в обектите, които получат етикета по-късно.": "A campaign aimed at a label plays on every site that carries it, in whatever division, including sites that get the label later.",
   "Свържи плейър": "Pair a player",
   "Пуснете Marquee Player на устройството: до минута той показва код от 6 знака. Въведете го тук.": "Start Marquee Player on the device: within a minute it shows a 6-character code. Enter it here.",
 };

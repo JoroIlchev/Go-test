@@ -53,6 +53,10 @@ func Live(ctx context.Context, st *store.Store, loc *time.Location, site *store.
 				break
 			}
 		}
+		// A label reaches the sites under the campaign's own node.
+		if c := byID[v.CampaignID]; c != nil && len(spec.Tags) > 0 && onPath[c.NodeID] && site.HasTag(spec.Tags) {
+			targeted = true
+		}
 		if !targeted {
 			continue
 		}

@@ -125,6 +125,11 @@ export const campaigns: Record<string, string> = {
   "Къде и кога": "Where and when",
   "Излъчва се в": "Plays in",
   "{n} звена": "{n} nodes",
+  "По етикет": "By label",
+  "{n} обекта": "{n} sites",
+  "1 обект": "1 site",
+  "няма обекти": "no sites",
+  "по етикет": "by label",
   "{n} устр.": "{n} dev.",
   "Отметнато звено включва и всичко под него, също и бъдещи устройства.":
     "A ticked node includes everything below it, future devices too.",

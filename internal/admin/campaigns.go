@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"marquee/internal/auth"
@@ -243,7 +244,7 @@ func (s *Server) writeCampaign(w http.ResponseWriter, r *http.Request, u *store.
 		d.Versions = append(d.Versions, s.toVersionDTO(r, v, names))
 	}
 	if sum.Live != nil {
-		ids, err := s.targetDevices(r, sum.Live.Spec)
+		ids, err := s.targetDevices(r, sum.Live.Spec, owner)
 		if err != nil {
 			s.fail(w, err)
 			return
@@ -267,8 +268,9 @@ func (s *Server) writeCampaign(w http.ResponseWriter, r *http.Request, u *store.
 	writeJSON(w, http.StatusOK, d)
 }
 
-// targetDevices lists active devices under any of the target nodes.
-func (s *Server) targetDevices(r *http.Request, spec campaign.Spec) ([]int64, error) {
+// targetDevices lists active devices under any of the target nodes, the
+// single screens picked and the sites under owner with one of the labels.
+func (s *Server) targetDevices(r *http.Request, spec campaign.Spec, owner *store.Node) ([]int64, error) {
 	seen := map[int64]bool{}
 	var ids []int64
 	for _, id := range spec.Devices {
@@ -284,6 +286,7 @@ func (s *Server) targetDevices(r *http.Request, spec campaign.Spec) ([]int64, er
 			ids = append(ids, d.ID)
 		}
 	}
+	nodes := []*store.Node{}
 	for _, t := range spec.Targets {
 		n, err := s.store.Node(r.Context(), t)
 		if errors.Is(err, store.ErrNotFound) {
@@ -292,6 +295,20 @@ func (s *Server) targetDevices(r *http.Request, spec campaign.Spec) ([]int64, er
 		if err != nil {
 			return nil, err
 		}
+		nodes = append(nodes, n)
+	}
+	if len(spec.Tags) > 0 {
+		under, err := s.store.Subtree(r.Context(), owner)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range under {
+			if n.Kind == "site" && n.HasTag(spec.Tags) {
+				nodes = append(nodes, n)
+			}
+		}
+	}
+	for _, n := range nodes {
 		devs, err := s.store.DevicesUnder(r.Context(), n)
 		if err != nil {
 			return nil, err
@@ -328,6 +345,14 @@ func (s *Server) checkSpec(r *http.Request, spec campaign.Spec, owner *store.Nod
 		}
 	} else if spec.PerDay != 0 {
 		return "times per day are only for your own ads"
+	}
+	if len(spec.Tags) > 0 && owner.House {
+		return "labels are for a client's own campaigns"
+	}
+	for _, t := range spec.Tags {
+		if strings.TrimSpace(t) == "" {
+			return "a label is empty"
+		}
 	}
 	nodeOf := s.nodeLookup(r)
 	for _, t := range spec.Targets {

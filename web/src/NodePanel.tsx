@@ -3,6 +3,7 @@ import { api, errorText, type Device, type DeviceContent, type Kind, type TreeNo
 import { ago, deviceState, isAdminOf, kindLabel, type TreeIndex, isStaff } from "./model";
 import type { Selection } from "./App";
 import { UsersSection } from "./UsersSection";
+import { TagsCard } from "./SiteTags";
 import { MediaLibrary } from "./MediaLibrary";
 import { CampaignList } from "./CampaignList";
 import { PollCard } from "./PollCard";
@@ -127,6 +128,7 @@ export function NodePanel({ me, idx, node, serverTime, onChange, onSelect }: Pro
       </div>
 
       {staff && node.parent_id === null && <PlanCard node={node} plan={plan} onChange={onChange} />}
+      {node.kind === "site" && <TagsCard node={node} idx={idx} admin={admin} onChange={onChange} />}
       <PollCard node={node} />
       <BrandCard node={node} />
 

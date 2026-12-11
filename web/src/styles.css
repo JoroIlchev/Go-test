@@ -207,6 +207,15 @@ details.prep[open] summary { margin-bottom: 4px; }
 .media-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .media-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-row { margin-top: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; padding: 3px 10px; border-radius: 99px;
+  background: var(--accent-soft); color: var(--accent); }
+.chip.small { font-size: 11px; padding: 1px 7px; margin-left: 6px; }
+.chip.off { background: var(--surface-2); color: var(--muted); }
+label.chip { flex-direction: row; cursor: pointer; white-space: nowrap; }
+.chip input { margin: 0; }
+.chip button { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 2px; font-size: 15px; line-height: 1; }
+.tag-picker { margin-bottom: 10px; }
 .tag { display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 99px; border: 0; }
 .tag.good { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
 .tag.warn { background: color-mix(in srgb, var(--pending) 22%, transparent); color: var(--text); }

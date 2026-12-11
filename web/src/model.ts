@@ -50,6 +50,13 @@ export class TreeIndex {
     return this.plans[n.client_id] ?? { self_tree: true, max_sites: 0, sites: 0 };
   }
 
+  /** The sites in n's whole subtree, n itself included. */
+  sitesUnder(n: TreeNode): TreeNode[] {
+    const out = n.kind === "site" ? [n] : [];
+    for (const c of this.children.get(n.id) ?? []) out.push(...this.sitesUnder(c));
+    return out;
+  }
+
   /** Devices in n's whole subtree. */
   devicesUnder(n: TreeNode): Device[] {
     const out: Device[] = [...(this.devicesBySite.get(n.id) ?? [])];
