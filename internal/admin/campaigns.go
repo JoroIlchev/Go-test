@@ -9,6 +9,7 @@ import (
 
 	"marquee/internal/auth"
 	"marquee/internal/campaign"
+	"marquee/internal/i18n"
 	"marquee/internal/store"
 )
 
@@ -196,6 +197,46 @@ func (s *Server) createCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "campaign.create", owner.ID, c.Name)
 	writeJSON(w, http.StatusCreated, map[string]int64{"id": c.ID})
+}
+
+// duplicateCampaign starts a new campaign on the same node from this one's
+// draft: the playlist, the screens and the schedule, for a promotion that
+// comes back. The copy is a draft; nothing goes to the screens until it is
+// published.
+func (s *Server) duplicateCampaign(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	c, owner := s.campaignFor(w, r)
+	if c == nil {
+		return
+	}
+	if !auth.Can(u, owner, auth.PermCreate) {
+		forbidden(w)
+		return
+	}
+	spec, err := campaign.ParseSpec(c.Draft)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if spec.Emergency {
+		writeErr(w, http.StatusBadRequest, "an emergency message is not copied")
+		return
+	}
+	ctx := r.Context()
+	name := c.Name + " (" + i18n.T("копие") + ")"
+	cp, err := s.store.CreateCampaign(ctx, owner, name, spec.JSON(), u.ID)
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	// The draft's files are in use by the copy too, so none of them can be
+	// deleted from under it.
+	if err := s.store.SaveDraft(ctx, cp.ID, name, spec.JSON(), spec.MediaIDs(), u.ID); err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	s.audit(r, "campaign.create", owner.ID, name)
+	writeJSON(w, http.StatusCreated, map[string]int64{"id": cp.ID})
 }
 
 // campaignFor loads the campaign in the path and checks u may see it.

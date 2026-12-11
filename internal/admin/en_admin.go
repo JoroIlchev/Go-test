@@ -6,6 +6,7 @@ func init() {
 	i18n.Register(map[string]string{
 		// Audit labels (actionLabels).
 		"Създадена кампания":                  "Campaign created",
+		"копие":                               "copy",
 		"Публикувана кампания":                "Campaign published",
 		"Одобрена кампания":                   "Campaign approved",
 		"Отхвърлена кампания":                 "Campaign rejected",

@@ -161,6 +161,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) *Server {
 	s.mux.Handle("POST /api/campaigns/{id}/live", s.authed(s.setLive))
 	s.mux.Handle("DELETE /api/campaigns/{id}", s.authed(s.deleteCampaign))
 	s.mux.Handle("POST /api/campaigns/{id}/move", s.authed(s.moveCampaign))
+	s.mux.Handle("POST /api/campaigns/{id}/duplicate", s.authed(s.duplicateCampaign))
 	s.mux.Handle("POST /api/campaigns/sequence", s.authed(s.campaignSequence))
 	s.mux.Handle("GET /api/approvals", s.authed(s.approvals))
 	s.mux.Handle("POST /api/house", s.staffWith(func(u *store.User) bool { return u.CanHouse })(s.houseNode))

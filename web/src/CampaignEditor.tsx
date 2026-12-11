@@ -3,7 +3,7 @@ import { fitWarnings } from "./deviceFit";
 import {
   api, errorText, type CampaignDetail, type CampaignSpec, type CampaignVersion, type Media, type TimeWindow, type TreeNode, type User,
 } from "./api";
-import { formatDuration, type TreeIndex } from "./model";
+import { can, formatDuration, type TreeIndex } from "./model";
 import type { Selection } from "./App";
 import { StateBadge } from "./CampaignList";
 import { SlideshowDialog } from "./SlideshowDialog";
@@ -27,7 +27,7 @@ const when = (iso: string) => new Date(iso).toLocaleString(locale());
 const DEFAULT_IMAGE_S = 8;
 const EVERY = [2, 3, 4, 5, 6, 8, 10];
 
-export function CampaignEditor({ idx, id, onSelect }: Props) {
+export function CampaignEditor({ me, idx, id, onSelect }: Props) {
   const [c, setC] = useState<CampaignDetail | null>(null);
   const [name, setName] = useState("");
   const [spec, setSpec] = useState<CampaignSpec | null>(null);
@@ -150,6 +150,13 @@ export function CampaignEditor({ idx, id, onSelect }: Props) {
           ? <button className="ghost" disabled title={t("Първо запазете черновата")}>{t("Изтегли кампанията")}</button>
           : <a className="ghost btn-link" href={`/api/campaigns/${id}/export`}
               title={t("Файл с черновата и файловете ѝ, за да я внесете на друг хъб (Кампании → Внеси от файл)")}>{t("Изтегли кампанията")}</a>}
+        {owner && can(me, owner, idx, "create") && (
+          <button className="ghost" disabled={busy || dirty} title={dirty ? t("Първо запазете черновата") : t("Нова кампания със същия плейлист, екрани и график, като чернова")}
+            onClick={() => run(async () => {
+              const r = await api<{ id: number }>("POST", `/api/campaigns/${id}/duplicate`);
+              onSelect({ type: "campaign", id: r.id });
+            })}>{t("Дублирай")}</button>
+        )}
         {editable && <button className="ghost" disabled={busy || !dirty} onClick={() => run(save, t("Черновата е запазена."))}>{t("Запази чернова")}</button>}
         {c.can_publish && (
           <button className="primary" disabled={busy || (!dirty && !c.draft_dirty)} onClick={publish}>

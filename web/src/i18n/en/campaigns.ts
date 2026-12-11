@@ -55,6 +55,8 @@ export const campaigns: Record<string, string> = {
   "Преглед": "Preview",
   "Първо запазете черновата": "Save the draft first",
   "Изтегли кампанията": "Download the campaign",
+  "Дублирай": "Duplicate",
+  "Нова кампания със същия плейлист, екрани и график, като чернова": "A new campaign with the same playlist, screens and schedule, as a draft",
   "Файл с черновата и файловете ѝ, за да я внесете на друг хъб (Кампании → Внеси от файл)":
     "A file with the draft and its media, to import it on another hub (Campaigns → Import from file)",
   "Черновата е запазена.": "Draft saved.",
