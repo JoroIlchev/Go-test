@@ -131,7 +131,11 @@ func FontPath(key string) (string, error) {
 	if p, ok := CustomFont(key); ok {
 		return p, nil
 	}
-	return FindFont(Fonts[key])
+	file, ok := Fonts[key]
+	if !ok {
+		return "", fmt.Errorf("invalid font %q", key)
+	}
+	return FindFont(file)
 }
 
 // Font sizes as a fraction of the screen's short side.

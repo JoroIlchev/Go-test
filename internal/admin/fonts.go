@@ -24,8 +24,9 @@ import (
 
 const maxFontSize = 15 << 20
 
-// What a font must draw: Bulgarian letters, upper and lower case.
-const fontNeeds = "АБВГДЖЗИЙЛПФЦЧШЩЪЬЮЯабвгджзийлпфцчшщъьюя"
+// What a font must draw: the Cyrillic letters, upper and lower case
+// (U+0410 А to U+044F я), which Bulgarian is written in.
+const cyrillicFirst, cyrillicLast = 'А', 'я'
 
 // customFont is media.CustomFont: the uploaded font a key names, if its file
 // is there.
@@ -53,6 +54,9 @@ func (s *Server) fontFor(ctx context.Context, node *store.Node, key string) stri
 		if err != nil || f.ClientID != node.ClientID {
 			return "invalid font"
 		}
+	}
+	if !media.KnownFont(key) {
+		return "invalid font"
 	}
 	if _, err := media.FontPath(key); err != nil {
 		return "font not available on the server"
@@ -122,7 +126,7 @@ func (s *Server) uploadFont(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var buf sfnt.Buffer
-	for _, c := range fontNeeds {
+	for c := cyrillicFirst; c <= cyrillicLast; c++ {
 		if g, err := f.GlyphIndex(&buf, c); err != nil || g == 0 {
 			writeErr(w, http.StatusBadRequest, "the font has no Cyrillic letters")
 			return
