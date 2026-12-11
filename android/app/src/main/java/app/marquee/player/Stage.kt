@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.Gravity
+import android.view.LayoutInflater
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.media3.common.MediaItem
@@ -25,6 +26,8 @@ import java.util.concurrent.Executors
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class Stage(
     context: Context,
+    /** On a turned screen the video goes through a view that turns with it. */
+    turned: Boolean,
     private val clock: () -> Long,
     private val fileOf: (String) -> File,
     private val onPlaying: (Boolean) -> Unit,
@@ -36,7 +39,7 @@ class Stage(
 
     private val video = ExoPlayer.Builder(context).build()
     private val music = ExoPlayer.Builder(context).build().apply { repeatMode = Player.REPEAT_MODE_ONE }
-    private val videoView = PlayerView(context).apply {
+    private val videoView = (if (turned) LayoutInflater.from(context).inflate(R.layout.turned_video, null) as PlayerView else PlayerView(context)).apply {
         useController = false
         player = video
         setShutterBackgroundColor(Color.BLACK)

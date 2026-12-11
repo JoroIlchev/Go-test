@@ -21,8 +21,8 @@ android {
         applicationId = "app.marquee.player"
         minSdk = 25 // Android 7.1
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.15.0"
+        versionCode = 16
+        versionName = "0.16.0"
     }
 
     signingConfigs {

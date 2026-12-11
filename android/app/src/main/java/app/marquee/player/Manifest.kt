@@ -9,6 +9,9 @@ import java.util.Locale
 data class Manifest(
     val version: String,
     val status: String, // pending | active
+    /** How to turn the picture: "" as Android has it, "landscape"/"portrait"
+     *  held so, or "rotate90"/"rotate180"/"rotate270" for a turned screen. */
+    val orientation: String,
     val pairingCode: String,
     val name: String,
     val site: String,
@@ -32,6 +35,7 @@ data class Manifest(
             return Manifest(
                 version = o.optString("version"),
                 status = o.optString("status"),
+                orientation = o.optString("orientation"),
                 pairingCode = o.optString("pairing_code"),
                 name = o.optString("name"),
                 site = o.optString("site"),

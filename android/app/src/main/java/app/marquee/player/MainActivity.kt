@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.content.res.Resources
@@ -33,6 +34,10 @@ class MainActivity : Activity(), Syncer.Listener {
     private lateinit var settings: Settings
     private lateinit var status: StatusView
     private lateinit var root: FrameLayout
+    /** Turns [root] for a screen mounted turned. */
+    private lateinit var turn: TurnLayout
+    /** The orientation the screen is set up for now. */
+    private var orientation = ""
     private var stage: Stage? = null
     private var syncer: Syncer? = null
     private var hub: Hub? = null
@@ -61,7 +66,9 @@ class MainActivity : Activity(), Syncer.Listener {
         useLang(settings.lang)
         status = StatusView(this)
         root = FrameLayout(this)
-        setContentView(root)
+        turn = TurnLayout(this)
+        turn.addView(root)
+        setContentView(turn)
         root.addView(status, FrameLayout.LayoutParams(-1, -1))
         start()
         Watch.start(this)
@@ -106,6 +113,7 @@ class MainActivity : Activity(), Syncer.Listener {
         val s = Syncer(this, h, this)
         syncer = s
         manifest = s.cached()
+        manifest?.let { orient(it.orientation) }
         newStage()
         s.start()
     }
@@ -120,7 +128,7 @@ class MainActivity : Activity(), Syncer.Listener {
     private fun newStage() {
         val h = hub ?: return
         val s = syncer ?: return
-        val st = Stage(this, h::now, s::file) { on -> playing = on; render() }
+        val st = Stage(this, turn.degrees != 0, h::now, s::file) { on -> playing = on; render() }
         stage = st
         root.addView(st.view, 0, FrameLayout.LayoutParams(-1, -1))
         manifest?.let { st.show(it) }
@@ -179,8 +187,34 @@ class MainActivity : Activity(), Syncer.Listener {
             footer()
         }
         manifest = m
-        stage?.show(m)
+        if (orient(m.orientation) && stage != null) {
+            // The video view differs on a turned screen: build the stage anew.
+            dropStage()
+            newStage()
+        } else {
+            stage?.show(m)
+        }
         render()
+    }
+
+    /** Sets the screen up as the hub says; true if the picture's turn changed. */
+    private fun orient(o: String): Boolean {
+        if (o == orientation) return false
+        orientation = o
+        requestedOrientation = when (o) {
+            "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        val degrees = when (o) {
+            "rotate90" -> 90
+            "rotate180" -> 180
+            "rotate270" -> 270
+            else -> 0
+        }
+        val changed = (degrees != 0) != (turn.degrees != 0)
+        turn.degrees = degrees
+        return changed
     }
 
     override fun onConnection(state: Syncer.Connection) {

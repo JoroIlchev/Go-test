@@ -53,6 +53,8 @@ type deviceDTO struct {
 	// Player is the device's number, PEG- and the start of the id it made
 	// for itself, as its settings screen shows it.
 	Player string `json:"player,omitempty"`
+	// How Marquee Player turns the picture (store.Orientations).
+	Orientation string `json:"orientation"`
 }
 
 func toNodeDTO(n *store.Node) nodeDTO {
@@ -68,7 +70,7 @@ func toDeviceDTO(d *store.Device, u *store.User, publicURL string) deviceDTO {
 	out := deviceDTO{
 		ID: d.ID, Name: d.Name, Status: d.Status, AuthMode: d.AuthMode, AuthUser: d.AuthUser,
 		HasPassword: d.AuthPassHash != "", UserAgent: d.UserAgent, LastIP: d.LastIP, CreatedAt: d.CreatedAt,
-		Info: d.ParsedInfo(),
+		Info: d.ParsedInfo(), Orientation: d.Orientation,
 	}
 	if d.NodeID.Valid {
 		out.NodeID = &d.NodeID.Int64
@@ -516,12 +518,13 @@ func (s *Server) updateDevice(w http.ResponseWriter, r *http.Request) {
 		AuthUser     *string `json:"auth_user"`
 		AuthPassword *string `json:"auth_password"`
 		RotateToken  bool    `json:"rotate_token"`
+		Orientation  *string `json:"orientation"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	// The client's admins name and move their screens; blocking and access
-	// stay with the operator.
+	// The client's admins name, move and turn their screens; blocking and
+	// access stay with the operator.
 	if !auth.Staff(u) && (in.Status != nil || in.AuthMode != nil || in.AuthUser != nil || in.AuthPassword != nil || in.RotateToken) {
 		forbidden(w)
 		return
@@ -541,7 +544,7 @@ func (s *Server) updateDevice(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	upd := store.DeviceUpdate{Name: in.Name, Status: in.Status, AuthMode: in.AuthMode,
-		AuthUser: in.AuthUser, RotateToken: in.RotateToken}
+		AuthUser: in.AuthUser, RotateToken: in.RotateToken, Orientation: in.Orientation}
 	if in.SiteID != nil {
 		if upd.Site = s.siteFor(w, r, *in.SiteID); upd.Site == nil {
 			return

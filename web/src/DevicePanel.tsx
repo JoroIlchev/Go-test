@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api, errorText, type Device, type DeviceInfo, type User } from "./api";
+import { api, errorText, type Device, type DeviceInfo, type Orientation, type User } from "./api";
 import { ago, deviceState, formatBytes, isAdminOf, type TreeIndex, isStaff } from "./model";
 import type { Selection } from "./App";
 import { Breadcrumb } from "./NodePanel";
@@ -93,6 +93,15 @@ function Hardware({ info: i, playerApp, staff }: { info: DeviceInfo; playerApp?:
 
 /** The operator's people set everything; the client's admins name the
  *  screen, move it between the sites they admin and remove it. */
+const orientations: [Orientation, string][] = [
+  ["", "Както е в Android"],
+  ["landscape", "Хоризонтално (заключено)"],
+  ["portrait", "Вертикално (заключено)"],
+  ["rotate90", "Завъртяно на 90° по часовника"],
+  ["rotate270", "Завъртяно на 90° обратно на часовника"],
+  ["rotate180", "Обърнато (180°)"],
+];
+
 function DeviceSettings({ d, me, idx, onChange, onSelect }: {
   d: Device; me: User; idx: TreeIndex; onChange: () => Promise<void>; onSelect: (s: Selection) => void;
 }) {
@@ -100,6 +109,7 @@ function DeviceSettings({ d, me, idx, onChange, onSelect }: {
   const sites = staff ? idx.sites() : idx.sites().filter((s) => isAdminOf(me, s, idx));
   const [name, setName] = useState(d.name);
   const [siteId, setSiteId] = useState(d.node_id ?? 0);
+  const [orientation, setOrientation] = useState<Orientation>(d.orientation ?? "");
   const [authMode, setAuthMode] = useState(d.auth_mode);
   const [authUser, setAuthUser] = useState(d.auth_user);
   const [authPassword, setAuthPassword] = useState("");
@@ -138,6 +148,7 @@ function DeviceSettings({ d, me, idx, onChange, onSelect }: {
       return;
     }
     const body: Record<string, unknown> = staff ? { name, site_id: siteId, auth_mode: authMode, auth_user: authUser } : { name, site_id: siteId };
+    if (d.info) body.orientation = orientation;
     if (staff && authPassword) body.auth_password = authPassword;
     patch(body, t("Запазено.")).then(() => setAuthPassword(""));
   }
@@ -154,6 +165,14 @@ function DeviceSettings({ d, me, idx, onChange, onSelect }: {
             </select>
           </label>
         </div>
+        {d.info && (
+          <label>{t("Ориентация на екрана")}
+            <select value={orientation} onChange={(e) => setOrientation(e.target.value as Orientation)}>
+              {orientations.map(([v, label]) => <option key={v} value={v}>{t(label)}</option>)}
+            </select>
+            <span className="muted small">{t("Телевизор, монтиран на една страна, с вертикално съдържание: „Завъртяно на 90°“. Таблет на стойка: заключете „Вертикално“ или „Хоризонтално“, за да не се върти. Нужен е Marquee Player 0.16 или по-нов.")}</span>
+          </label>
+        )}
         {staff && !d.info && <fieldset>
           <legend>{t("Достъп на плейъра")}</legend>
           <label className="radio"><input type="radio" checked={authMode === "link"} onChange={() => setAuthMode("link")} />

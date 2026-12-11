@@ -62,11 +62,15 @@ export interface DeviceContent {
   files?: { ready: number; total: number };
 }
 
+export type Orientation = "" | "landscape" | "portrait" | "rotate90" | "rotate180" | "rotate270";
+
 export interface Device {
   id: number;
   node_id: number | null;
   name: string;
   status: "pending" | "active" | "blocked";
+  /** How Marquee Player turns the picture. */
+  orientation: Orientation;
   pairing_code?: string;
   auth_mode: "link" | "basic";
   auth_user: string;

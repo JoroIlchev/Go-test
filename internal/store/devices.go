@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -31,7 +32,15 @@ type Device struct {
 	// ",12,15,": the campaign versions in the last index the device got, and when that changed.
 	ServedVersions string         `json:"-"`
 	ServedAt       sql.NullString `json:"-"`
+	// How Marquee Player turns the picture; see Orientations.
+	Orientation string `json:"orientation"`
 }
+
+// Orientations are the ways Marquee Player can turn the picture: "" as
+// Android has the screen, held in landscape or portrait whatever the sensor
+// says, or turned by 90, 180 or 270 degrees clockwise for a screen mounted
+// turned, such as a TV on its side.
+var Orientations = []string{"", "landscape", "portrait", "rotate90", "rotate180", "rotate270"}
 
 // PlayerPrefix starts every device number.
 const PlayerPrefix = "PEG-"
@@ -49,13 +58,13 @@ var ErrNotFound = errors.New("not found")
 
 const deviceCols = `id, node_id, uuid, name, token, pairing_code, status, auth_mode,
 	auth_user, auth_pass_hash, user_agent, last_ip, last_seen_at, created_at, next_check_at, offline_since, info,
-	served_versions, served_at`
+	served_versions, served_at, orientation`
 
 func scanDevice(row interface{ Scan(...any) error }) (*Device, error) {
 	var d Device
 	err := row.Scan(&d.ID, &d.NodeID, &d.UUID, &d.Name, &d.Token, &d.PairingCode, &d.Status,
 		&d.AuthMode, &d.AuthUser, &d.AuthPassHash, &d.UserAgent, &d.LastIP, &d.LastSeenAt, &d.CreatedAt,
-		&d.NextCheckAt, &d.OfflineSince, &d.Info, &d.ServedVersions, &d.ServedAt)
+		&d.NextCheckAt, &d.OfflineSince, &d.Info, &d.ServedVersions, &d.ServedAt, &d.Orientation)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -175,6 +184,7 @@ type DeviceUpdate struct {
 	AuthUser     *string
 	AuthPassHash *string
 	RotateToken  bool
+	Orientation  *string
 }
 
 func (s *Store) UpdateDevice(ctx context.Context, id int64, upd DeviceUpdate) (*Device, error) {
@@ -204,6 +214,12 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, upd DeviceUpdate) (*
 	if upd.RotateToken {
 		add("token", newToken())
 	}
+	if upd.Orientation != nil {
+		if !slices.Contains(Orientations, *upd.Orientation) {
+			return nil, ErrInvalidArg
+		}
+		add("orientation", *upd.Orientation)
+	}
 	if len(sets) > 0 {
 		args = append(args, id)
 		if _, err := s.db.ExecContext(ctx,
@@ -217,6 +233,10 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, upd DeviceUpdate) (*
 	d, err := s.Device(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	// A player waiting on its sync gets the change at once.
+	if upd.Site != nil || upd.Status != nil || upd.Orientation != nil {
+		s.notify()
 	}
 	if upd.Site != nil || upd.Status != nil {
 		var site *Node
