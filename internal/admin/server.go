@@ -35,6 +35,7 @@ type Server struct {
 	store        *store.Store
 	log          *slog.Logger
 	limiter      *auth.Limiter
+	pairLimiter  *auth.Limiter // wrong pairing codes, per user
 	secureCookie bool
 	publicURL    string
 	playerPort   string
@@ -81,6 +82,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) *Server {
 		store:        st,
 		log:          log,
 		limiter:      auth.NewLimiter(5, 15*time.Minute),
+		pairLimiter:  auth.NewLimiter(10, 15*time.Minute),
 		secureCookie: cfg.SecureCookie,
 		publicURL:    strings.TrimRight(cfg.PublicURL, "/"),
 		playerPort:   cfg.PlayerPort,

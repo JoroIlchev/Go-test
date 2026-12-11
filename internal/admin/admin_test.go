@@ -209,7 +209,9 @@ func TestTreePermissionsAndIsolation(t *testing.T) {
 			{"maria user in cafes", maria, "/api/users", map[string]any{"email": "b@x", "password": pw, "roles": []store.Role{{NodeID: cafeC, Role: "editor"}}}},
 			{"maria new client", maria, "/api/nodes", map[string]any{"parent_id": nil, "kind": "client", "name": "x"}},
 			{"petar creates node", petar, "/api/nodes", map[string]any{"parent_id": cafeC, "kind": "site", "name": "x"}},
-			{"ivan pairs device", ivan, "/api/devices/pair", map[string]any{"code": "AAAAAA", "site_id": hotelA, "name": "x"}},
+			{"maria pairs outside her division", maria, "/api/devices/pair", map[string]any{"code": "AAAAAA", "site_id": cafeC, "name": "x"}},
+			{"petar pairs device", petar, "/api/devices/pair", map[string]any{"code": "AAAAAA", "site_id": cafeC, "name": "x"}},
+			{"ivan pairs in petrov", ivan, "/api/devices/pair", map[string]any{"code": "AAAAAA", "site_id": petrovSite, "name": "x"}},
 		}
 		for _, tc := range cases {
 			if code, body := tc.c.do("POST", tc.path, tc.in, nil); code != http.StatusForbidden {

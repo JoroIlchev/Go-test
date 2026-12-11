@@ -399,12 +399,12 @@ func (s *Server) siteFor(w http.ResponseWriter, r *http.Request, id int64) *stor
 	return site
 }
 
+// pairDevice places the pending device showing the code on a site. The
+// operator's people and the client's admins pair onto the sites they admin;
+// the code on the screen is the proof of being there, so wrong guesses lock
+// the user out for a while.
 func (s *Server) pairDevice(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
-	if !auth.Staff(u) {
-		forbidden(w)
-		return
-	}
 	var in struct {
 		Code   string `json:"code"`
 		SiteID int64  `json:"site_id"`
@@ -421,8 +421,16 @@ func (s *Server) pairDevice(w http.ResponseWriter, r *http.Request) {
 		forbidden(w)
 		return
 	}
+	key := "pair:" + strconv.FormatInt(u.ID, 10)
+	if s.pairLimiter.Locked(key) {
+		writeErr(w, http.StatusTooManyRequests, "too many wrong codes, try again later")
+		return
+	}
 	d, err := s.store.PairDevice(r.Context(), in.Code, site, in.Name)
 	if errors.Is(err, store.ErrNotFound) {
+		if !auth.Staff(u) {
+			s.pairLimiter.Fail(key)
+		}
 		writeErr(w, http.StatusNotFound, "no pending device with this code")
 		return
 	}
@@ -466,10 +474,6 @@ func (s *Server) createLinkDevice(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) updateDevice(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
-	if !auth.Staff(u) {
-		forbidden(w)
-		return
-	}
 	id, ok := pathID(r)
 	if !ok {
 		writeErr(w, http.StatusBadRequest, "bad id")
@@ -487,7 +491,13 @@ func (s *Server) updateDevice(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	// A manager edits devices on their clients' sites and moves them only
+	// The client's admins name and move their screens; blocking and access
+	// stay with the operator.
+	if !auth.Staff(u) && (in.Status != nil || in.AuthMode != nil || in.AuthUser != nil || in.AuthPassword != nil || in.RotateToken) {
+		forbidden(w)
+		return
+	}
+	// The others edit devices on the sites they admin and move them only
 	// between those; unpaired devices belong to no client yet.
 	cur, err := s.store.Device(r.Context(), id)
 	if err != nil {

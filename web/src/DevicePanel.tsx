@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, errorText, type Device, type DeviceInfo, type User } from "./api";
-import { ago, deviceState, formatBytes, type TreeIndex, isStaff } from "./model";
+import { ago, deviceState, formatBytes, isAdminOf, type TreeIndex, isStaff } from "./model";
 import type { Selection } from "./App";
 import { Breadcrumb } from "./NodePanel";
 import { DeviceContentCard, useNodeContent } from "./DeviceContent";
@@ -51,7 +51,7 @@ export function DevicePanel({ me, idx, device: d, serverTime, playerApp, onChang
 
       {d.info && <Hardware info={d.info} playerApp={playerApp} staff={isStaff(me)} />}
 
-      {isStaff(me) ? <DeviceSettings d={d} idx={idx} onChange={onChange} /> : (
+      {isStaff(me) || (site && isAdminOf(me, site, idx)) ? <DeviceSettings d={d} me={me} idx={idx} onChange={onChange} /> : (
         <p className="muted">{t("Настройките на устройството се управляват от оператора на системата.")}</p>
       )}
     </section>
@@ -91,7 +91,11 @@ function Hardware({ info: i, playerApp, staff }: { info: DeviceInfo; playerApp?:
   );
 }
 
-function DeviceSettings({ d, idx, onChange }: { d: Device; idx: TreeIndex; onChange: () => Promise<void> }) {
+/** The operator's people set everything; the client's admins name the
+ *  screen and move it between the sites they admin. */
+function DeviceSettings({ d, me, idx, onChange }: { d: Device; me: User; idx: TreeIndex; onChange: () => Promise<void> }) {
+  const staff = isStaff(me);
+  const sites = staff ? idx.sites() : idx.sites().filter((s) => isAdminOf(me, s, idx));
   const [name, setName] = useState(d.name);
   const [siteId, setSiteId] = useState(d.node_id ?? 0);
   const [authMode, setAuthMode] = useState(d.auth_mode);
@@ -118,8 +122,8 @@ function DeviceSettings({ d, idx, onChange }: { d: Device; idx: TreeIndex; onCha
       setError(t("За режим с парола задайте парола."));
       return;
     }
-    const body: Record<string, unknown> = { name, site_id: siteId, auth_mode: authMode, auth_user: authUser };
-    if (authPassword) body.auth_password = authPassword;
+    const body: Record<string, unknown> = staff ? { name, site_id: siteId, auth_mode: authMode, auth_user: authUser } : { name, site_id: siteId };
+    if (staff && authPassword) body.auth_password = authPassword;
     patch(body, t("Запазено.")).then(() => setAuthPassword(""));
   }
 
@@ -131,11 +135,11 @@ function DeviceSettings({ d, idx, onChange }: { d: Device; idx: TreeIndex; onCha
           <label>{t("Име")}<input value={name} onChange={(e) => setName(e.target.value)} /></label>
           <label>{t("Обект")}
             <select value={siteId} onChange={(e) => setSiteId(Number(e.target.value))}>
-              {idx.sites().map((s) => <option key={s.id} value={s.id}>{idx.label(s)}</option>)}
+              {sites.map((s) => <option key={s.id} value={s.id}>{idx.label(s)}</option>)}
             </select>
           </label>
         </div>
-        {!d.info && <fieldset>
+        {staff && !d.info && <fieldset>
           <legend>{t("Достъп на плейъра")}</legend>
           <label className="radio"><input type="radio" checked={authMode === "link"} onChange={() => setAuthMode("link")} />
             {t("Само таен линк")}</label>
@@ -156,7 +160,7 @@ function DeviceSettings({ d, idx, onChange }: { d: Device; idx: TreeIndex; onCha
         <div className="buttons"><button className="primary">{t("Запази")}</button></div>
       </form>
 
-      <div className="card">
+      {staff && <div className="card">
         {d.info ? <h3>{t("Достъп")}</h3> : <>
         <h3>{t("Личен линк")}</h3>
         <div className="copy-row">
@@ -178,7 +182,7 @@ function DeviceSettings({ d, idx, onChange }: { d: Device; idx: TreeIndex; onCha
               patch({ status: "blocked" }, t("Устройството е блокирано."))}>{t("Блокирай")}</button>
           )}
         </div>
-      </div>
+      </div>}
     </>
   );
 }

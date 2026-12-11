@@ -65,9 +65,12 @@ export function App() {
     if (me?.lang) setLang(me.lang);
   }, [me?.lang]);
 
+  // Stable, or the shell's reload, which depends on it, would run over and over.
+  const logout = useCallback(() => setMe(null), []);
+
   if (me === undefined) return null;
   if (me === null) return <Login onLogin={setMe} />;
-  return <Shell me={me} onMe={setMe} onLogout={() => setMe(null)} />;
+  return <Shell me={me} onMe={setMe} onLogout={logout} />;
 }
 
 function Shell({ me, onMe, onLogout }: { me: User; onMe: (u: User) => void; onLogout: () => void }) {

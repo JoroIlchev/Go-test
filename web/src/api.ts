@@ -497,6 +497,7 @@ const messages: Record<string, string> = {
   "not empty: remove children and devices first": "Не е празно: първо премахнете подзвената и устройствата",
   "password must be at least 10 characters": "Паролата трябва да е поне 10 символа",
   "no pending device with this code": "Няма чакащо устройство с този код",
+  "too many wrong codes, try again later": "Твърде много грешни кодове. Опитайте след 15 минути.",
   "devices can only be placed on a site": "Устройство се добавя само към обект",
   "unsupported file type": "Неподдържан тип файл",
   "file too large": "Файлът е твърде голям",

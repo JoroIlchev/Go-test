@@ -139,4 +139,7 @@ export const devices: Record<string, string> = {
   "Последно ново съдържание": "Last new content",
   "Файлове": "Files",
   "{ready} от {total} изтеглени": "{ready} of {total} downloaded",
+  "Код от екрана": "Code on the screen",
+  "Свържи плейър": "Pair a player",
+  "Пуснете Marquee Player на устройството: до минута той показва код от 6 знака. Въведете го тук.": "Start Marquee Player on the device: within a minute it shows a 6-character code. Enter it here.",
 };

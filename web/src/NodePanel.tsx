@@ -122,6 +122,7 @@ export function NodePanel({ me, idx, node, serverTime, onChange, onSelect }: Pro
       <div className="card">
         <h3>{t("Устройства")} {devices.length > 0 && <span className="muted">({devices.length})</span>}</h3>
         <DeviceTable devices={devices} idx={idx} showSite={node.kind !== "site"} serverTime={serverTime} onSelect={onSelect} content={content} />
+        {admin && node.kind === "site" && <PairDevice site={node} onChange={onChange} onSelect={onSelect} />}
         {staff && node.kind === "site" && <AddLinkDevice site={node} onChange={onChange} onSelect={onSelect} />}
       </div>
 
@@ -214,6 +215,39 @@ function AddChild({ parent, sitesFull, onChange, onSelect }: { parent: TreeNode;
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "site" ? t("Кафе Център") : t("Кафета")} required />
       <button className="primary">{t("Добави")}</button>
       {error && <span className="error">{error}</span>}
+    </form>
+  );
+}
+
+/** Pairs the player showing the code onto this site: what the client's
+ *  admins do on the spot, without the operator's list of pending devices. */
+function PairDevice({ site, onChange, onSelect }: { site: TreeNode; onChange: () => Promise<void>; onSelect: (s: Selection) => void }) {
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError("");
+    try {
+      const d = await api<Device>("POST", "/api/devices/pair", { code, site_id: site.id, name });
+      setCode("");
+      setName("");
+      await onChange();
+      onSelect({ type: "device", id: d.id });
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  return (
+    <form className="inline-form" onSubmit={submit}>
+      <input className="mono code-input" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())}
+        maxLength={6} placeholder={t("Код от екрана")} required />
+      <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Име на екрана")} required />
+      <button className="ghost">+ {t("Свържи плейър")}</button>
+      {error && <span className="error">{error}</span>}
+      <span className="muted small">{t("Пуснете Marquee Player на устройството: до минута той показва код от 6 знака. Въведете го тук.")}</span>
     </form>
   );
 }

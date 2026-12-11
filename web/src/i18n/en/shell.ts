@@ -77,6 +77,7 @@ export const shell: Record<string, string> = {
   "Не е празно: първо премахнете подзвената и устройствата": "Not empty: remove the sub-units and devices first",
   "Паролата трябва да е поне 10 символа": "The password must be at least 10 characters",
   "Няма чакащо устройство с този код": "No pending device has this code",
+  "Твърде много грешни кодове. Опитайте след 15 минути.": "Too many wrong codes. Try again in 15 minutes.",
   "Устройство се добавя само към обект": "Devices can only be added to a site",
   "Неподдържан тип файл": "Unsupported file type",
   "Файлът е твърде голям": "The file is too large",
