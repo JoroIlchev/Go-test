@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api, errorText, type Device, type DeviceInfo, type Orientation, type User } from "./api";
+import { api, errorText, type Device, type DeviceInfo, type Orientation, type Storage, type User } from "./api";
 import { ago, deviceState, formatBytes, isAdminOf, type TreeIndex, isStaff } from "./model";
 import type { Selection } from "./App";
 import { Breadcrumb } from "./NodePanel";
@@ -49,7 +49,7 @@ export function DevicePanel({ me, idx, device: d, serverTime, playerApp, onChang
 
       {d.status === "active" && <DeviceContentCard c={content?.get(d.id)} serverTime={serverTime} onSelect={onSelect} />}
 
-      {d.info && <Hardware info={d.info} playerApp={playerApp} staff={isStaff(me)} />}
+      {d.info && <Hardware info={d.info} chosen={d.storage ?? ""} playerApp={playerApp} staff={isStaff(me)} />}
 
       {isStaff(me) || (site && isAdminOf(me, site, idx)) ? <DeviceSettings d={d} me={me} idx={idx} onChange={onChange} onSelect={onSelect} /> : (
         <p className="muted">{t("Настройките на устройството се управляват от оператора на системата.")}</p>
@@ -58,7 +58,7 @@ export function DevicePanel({ me, idx, device: d, serverTime, playerApp, onChang
   );
 }
 
-function Hardware({ info: i, playerApp, staff }: { info: DeviceInfo; playerApp?: string; staff: boolean }) {
+function Hardware({ info: i, chosen, playerApp, staff }: { info: DeviceInfo; chosen: Storage; playerApp?: string; staff: boolean }) {
   const behind = !!playerApp && !!i.app && i.app !== playerApp;
   const days = Math.floor(i.uptime_s / 86400);
   const hours = Math.floor((i.uptime_s % 86400) / 3600);
@@ -71,7 +71,12 @@ function Hardware({ info: i, playerApp, staff }: { info: DeviceInfo; playerApp?:
         <dt>Android</dt><dd>{i.android || "—"}</dd>
         <dt>{t("Екран")}</dt><dd>{i.screen_w && i.screen_h ? `${i.screen_w}×${i.screen_h}, ${i.screen_w >= i.screen_h ? t("хоризонтален") : t("вертикален")}` : "—"}</dd>
         <dt>{t("Видео до")}</dt><dd>{i.video_max_w ? `${i.video_max_w}×${i.video_max_h}${i.hevc ? t(", и H.265") : t(", само H.264")}` : "—"}</dd>
-        <dt>{t("Свободно място")}</dt><dd>{i.total_bytes ? t("{free} от {total}", { free: formatBytes(i.free_bytes), total: formatBytes(i.total_bytes) }) : "—"}</dd>
+        <dt>{t("Свободно място")}</dt><dd>{i.total_bytes ? t("{free} от {total}", { free: formatBytes(i.free_bytes), total: formatBytes(i.total_bytes) }) : "—"}
+          {i.storage === "internal" && <span className="muted small"> · {t("рекламите са тук")}</span>}</dd>
+        {i.ext_total_bytes ? <><dt>{t("Външна памет")}</dt><dd>{t("{free} от {total}", { free: formatBytes(i.ext_free_bytes ?? 0), total: formatBytes(i.ext_total_bytes) })}
+          {i.storage === "external" && <span className="muted small"> · {t("рекламите са тук")}</span>}</dd></> : null}
+        {chosen === "external" && i.storage === "internal" && <><dt>{t("Външна памет")}</dt>
+          <dd className="danger">⚠ {t("Избрана е външна памет, но устройството не я вижда: рекламите са в паметта на телевизора.")}</dd></>}
         <dt>{t("Локален IP")}</dt><dd>{i.local_ip || "—"}</dd>
         <dt>{t("Работи от")}</dt><dd>{i.uptime_s ? (days ? t("{days} дни {hours} ч", { days, hours }) : t("{hours} ч", { hours })) : "—"}</dd>
         <dt>{t("Версия")}</dt><dd>Marquee Player {i.app}
@@ -110,6 +115,7 @@ function DeviceSettings({ d, me, idx, onChange, onSelect }: {
   const [name, setName] = useState(d.name);
   const [siteId, setSiteId] = useState(d.node_id ?? 0);
   const [orientation, setOrientation] = useState<Orientation>(d.orientation ?? "");
+  const [storage, setStorage] = useState<Storage>(d.storage ?? "");
   const [authMode, setAuthMode] = useState(d.auth_mode);
   const [authUser, setAuthUser] = useState(d.auth_user);
   const [authPassword, setAuthPassword] = useState("");
@@ -149,6 +155,7 @@ function DeviceSettings({ d, me, idx, onChange, onSelect }: {
     }
     const body: Record<string, unknown> = staff ? { name, site_id: siteId, auth_mode: authMode, auth_user: authUser } : { name, site_id: siteId };
     if (d.info) body.orientation = orientation;
+    if (d.info) body.storage = storage;
     if (staff && authPassword) body.auth_password = authPassword;
     patch(body, t("Запазено.")).then(() => setAuthPassword(""));
   }
@@ -171,6 +178,17 @@ function DeviceSettings({ d, me, idx, onChange, onSelect }: {
               {orientations.map(([v, label]) => <option key={v} value={v}>{t(label)}</option>)}
             </select>
             <span className="muted small">{t("Телевизор, монтиран на една страна, с вертикално съдържание: „Завъртяно на 90°“. Таблет на стойка: заключете „Вертикално“ или „Хоризонтално“, за да не се върти. Нужен е Marquee Player 0.16 или по-нов.")}</span>
+          </label>
+        )}
+        {d.info && (
+          <label>{t("Къде се пазят рекламите")}
+            <select value={storage} onChange={(e) => setStorage(e.target.value as Storage)}>
+              <option value="">{t("Памет на телевизора")}</option>
+              <option value="external" disabled={!d.info.ext_total_bytes && storage !== "external"}>{t("Външна памет (флашка или SD карта)")}</option>
+            </select>
+            <span className="muted small">{d.info.ext_total_bytes
+              ? t("Старото съдържание се върти, докато всичко се пренесе; после копията от другата памет се трият. Махнат ли флашката, плейърът минава на паметта на телевизора.")
+              : t("Устройството не вижда флашка или SD карта. Поставете я и изчакайте минута. Нужен е Marquee Player 0.17 или по-нов.")}</span>
           </label>
         )}
         {staff && !d.info && <fieldset>

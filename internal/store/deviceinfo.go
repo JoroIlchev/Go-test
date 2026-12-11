@@ -22,10 +22,16 @@ type DeviceInfo struct {
 	VideoMaxH int  `json:"video_max_h"`
 	HEVC      bool `json:"hevc"`
 	// Storage the player may use for its cache.
-	FreeBytes  int64  `json:"free_bytes"`
-	TotalBytes int64  `json:"total_bytes"`
-	LocalIP    string `json:"local_ip"`
-	UptimeS    int64  `json:"uptime_s"`
+	FreeBytes  int64 `json:"free_bytes"`
+	TotalBytes int64 `json:"total_bytes"`
+	// The USB stick or SD card the player may use (0: it sees none), and
+	// where the files are now: "internal" or "external"; "" from players
+	// before 0.17.
+	ExtFreeBytes  int64  `json:"ext_free_bytes,omitempty"`
+	ExtTotalBytes int64  `json:"ext_total_bytes,omitempty"`
+	Storage       string `json:"storage,omitempty"`
+	LocalIP       string `json:"local_ip"`
+	UptimeS       int64  `json:"uptime_s"`
 	// The player is the device owner: it updates itself without asking.
 	Owner bool `json:"owner,omitempty"`
 	// Android 10+: may come to the front by itself (boot, screen on, after an

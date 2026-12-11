@@ -55,6 +55,8 @@ type deviceDTO struct {
 	Player string `json:"player,omitempty"`
 	// How Marquee Player turns the picture (store.Orientations).
 	Orientation string `json:"orientation"`
+	// Where Marquee Player keeps the files (store.Storages).
+	Storage string `json:"storage"`
 }
 
 func toNodeDTO(n *store.Node) nodeDTO {
@@ -70,7 +72,7 @@ func toDeviceDTO(d *store.Device, u *store.User, publicURL string) deviceDTO {
 	out := deviceDTO{
 		ID: d.ID, Name: d.Name, Status: d.Status, AuthMode: d.AuthMode, AuthUser: d.AuthUser,
 		HasPassword: d.AuthPassHash != "", UserAgent: d.UserAgent, LastIP: d.LastIP, CreatedAt: d.CreatedAt,
-		Info: d.ParsedInfo(), Orientation: d.Orientation,
+		Info: d.ParsedInfo(), Orientation: d.Orientation, Storage: d.Storage,
 	}
 	if d.NodeID.Valid {
 		out.NodeID = &d.NodeID.Int64
@@ -519,6 +521,7 @@ func (s *Server) updateDevice(w http.ResponseWriter, r *http.Request) {
 		AuthPassword *string `json:"auth_password"`
 		RotateToken  bool    `json:"rotate_token"`
 		Orientation  *string `json:"orientation"`
+		Storage      *string `json:"storage"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -544,7 +547,7 @@ func (s *Server) updateDevice(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	upd := store.DeviceUpdate{Name: in.Name, Status: in.Status, AuthMode: in.AuthMode,
-		AuthUser: in.AuthUser, RotateToken: in.RotateToken, Orientation: in.Orientation}
+		AuthUser: in.AuthUser, RotateToken: in.RotateToken, Orientation: in.Orientation, Storage: in.Storage}
 	if in.SiteID != nil {
 		if upd.Site = s.siteFor(w, r, *in.SiteID); upd.Site == nil {
 			return

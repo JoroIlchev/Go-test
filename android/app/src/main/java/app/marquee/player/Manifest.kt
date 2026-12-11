@@ -12,6 +12,9 @@ data class Manifest(
     /** How to turn the picture: "" as Android has it, "landscape"/"portrait"
      *  held so, or "rotate90"/"rotate180"/"rotate270" for a turned screen. */
     val orientation: String,
+    /** Where to keep the files: "" the device's own memory, "external" a
+     *  USB stick or SD card while Android shows one. */
+    val storage: String = "",
     val pairingCode: String,
     val name: String,
     val site: String,
@@ -36,6 +39,7 @@ data class Manifest(
                 version = o.optString("version"),
                 status = o.optString("status"),
                 orientation = o.optString("orientation"),
+                storage = o.optString("storage"),
                 pairingCode = o.optString("pairing_code"),
                 name = o.optString("name"),
                 site = o.optString("site"),

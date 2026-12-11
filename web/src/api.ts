@@ -69,6 +69,8 @@ export interface DeviceContent {
 
 export type Orientation = "" | "landscape" | "portrait" | "rotate90" | "rotate180" | "rotate270";
 
+export type Storage = "" | "external";
+
 export interface Device {
   id: number;
   node_id: number | null;
@@ -76,6 +78,8 @@ export interface Device {
   status: "pending" | "active" | "blocked";
   /** How Marquee Player turns the picture. */
   orientation: Orientation;
+  /** Where Marquee Player keeps the files. */
+  storage: Storage;
   pairing_code?: string;
   auth_mode: "link" | "basic";
   auth_user: string;
@@ -108,6 +112,11 @@ export interface DeviceInfo {
   hevc: boolean;
   free_bytes: number;
   total_bytes: number;
+  /** The USB stick or SD card the player may use; absent when it sees none. */
+  ext_free_bytes?: number;
+  ext_total_bytes?: number;
+  /** Where the files are now (Marquee Player 0.17 and later). */
+  storage?: "internal" | "external";
   local_ip: string;
   uptime_s: number;
   /** The player is the device owner: it updates itself without asking. */

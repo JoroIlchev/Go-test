@@ -40,7 +40,9 @@ type manifest struct {
 	Status  string `json:"status"` // pending | active
 	// Orientation is how to turn the picture (store.Orientations); the
 	// pairing screen too, so its code reads the right way up.
-	Orientation string         `json:"orientation,omitempty"`
+	Orientation string `json:"orientation,omitempty"`
+	// Storage is where to keep the files (store.Storages).
+	Storage     string         `json:"storage,omitempty"`
 	PairingCode string         `json:"pairing_code,omitempty"`
 	Name        string         `json:"name,omitempty"`
 	Site        string         `json:"site,omitempty"`
@@ -172,7 +174,7 @@ func (h *Handler) sync(w http.ResponseWriter, r *http.Request) {
 
 // manifest builds what the device plays and records which versions it got.
 func (h *Handler) manifest(ctx context.Context, r *http.Request, d *store.Device) (*manifest, error) {
-	m := &manifest{Status: d.Status, Orientation: d.Orientation, Name: d.Name, Timezone: h.cfg.Loc.String(), Lang: i18n.Hub(),
+	m := &manifest{Status: d.Status, Orientation: d.Orientation, Storage: d.Storage, Name: d.Name, Timezone: h.cfg.Loc.String(), Lang: i18n.Hub(),
 		Segments: []manifestSeg{}, Files: []manifestFile{}}
 	if rel, ok := h.app.Release(); ok {
 		m.App = &manifestApp{URL: requestBase(r, h.cfg.PublicURL) + "/app/" + AppName, SHA256: rel.SHA256, Size: rel.Size}
