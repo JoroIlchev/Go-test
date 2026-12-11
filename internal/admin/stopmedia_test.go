@@ -14,7 +14,8 @@ import (
 
 // Deleting a video while the hub is still converting it stops ffmpeg at once
 // and leaves no file behind. The next upload takes the freed id, so a
-// conversion left running would write the video over it.
+// conversion left running would write the video over it. While it runs, the
+// library says it is converting and how far along it is.
 func TestDeleteStopsProcessing(t *testing.T) {
 	tools := media.FindTools("")
 	if tools.FFmpeg == "" {
@@ -36,11 +37,19 @@ func TestDeleteStopsProcessing(t *testing.T) {
 	if len(up) != 1 || up[0].Media == nil {
 		t.Fatalf("upload: %+v", up)
 	}
-	time.Sleep(time.Second)
-	for _, m := range root.mediaList(gym) {
-		if m.ID == up[0].Media.ID && m.Status != "processing" {
-			t.Skipf("converted before it could be stopped: %s", m.Status)
+	var seen mediaItem
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && seen.Progress == 0; time.Sleep(100 * time.Millisecond) {
+		for _, m := range root.mediaList(gym) {
+			if m.ID == up[0].Media.ID {
+				seen = m
+			}
 		}
+		if seen.Status != "processing" {
+			t.Skipf("converted before it could be stopped: %s", seen.Status)
+		}
+	}
+	if seen.Step != "convert" || seen.Progress <= 0 || seen.Progress >= 1 {
+		t.Fatalf("while converting: step %q, progress %v", seen.Step, seen.Progress)
 	}
 	start := time.Now()
 	root.mustDo("DELETE", "/api/media/"+itoa(up[0].Media.ID), nil, http.StatusNoContent, nil)

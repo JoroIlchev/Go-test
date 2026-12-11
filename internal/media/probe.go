@@ -14,10 +14,16 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
+	"marquee/internal/i18n"
 )
+
+// waitDelay bounds the wait for a killed tool's output pipes to close, so a
+// stuck process cannot hold up the worker after its time is up.
+const waitDelay = 5 * time.Second
 
 // Tools locates ffmpeg/ffprobe: an explicit dir, then tools\ next to the
 // executable, then PATH. Empty paths mean the tool is unavailable.
@@ -100,8 +106,13 @@ func (t Tools) Probe(ctx context.Context, path string) (*ProbeResult, error) {
 	if t.FFprobe == "" {
 		return nil, fmt.Errorf("ffprobe not available")
 	}
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
 	out, err := command(ctx, t.FFprobe, "-v", "error", "-print_format", "json",
 		"-show_format", "-show_streams", path).Output()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return nil, fmt.Errorf(i18n.T("ffprobe не отговори за %d мин; файлът може да е повреден или недокачен"), int(probeTimeout.Minutes()))
+	}
 	if err != nil {
 		// Output keeps stderr on the ExitError; without it the log says only "exit status 1".
 		var ee *exec.ExitError
@@ -219,6 +230,8 @@ func (t Tools) VideoThumb(ctx context.Context, src, dst string, durationMS int64
 	}
 	at := min(float64(durationMS)/2000, 1.0)
 	tmp := dst + ".tmp.jpg"
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
 	out, err := command(ctx, t.FFmpeg, "-v", "error", "-y", "-ss", strconv.FormatFloat(at, 'f', 2, 64),
 		"-i", src, "-frames:v", "1", "-vf", "scale="+strconv.Itoa(thumbWidth)+":-2", "-q:v", "4", tmp).CombinedOutput()
 	if err != nil {

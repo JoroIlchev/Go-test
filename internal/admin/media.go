@@ -23,6 +23,10 @@ type mediaDTO struct {
 	CanEdit     bool            `json:"can_edit"`
 	Convertible bool            `json:"convertible"`
 	IsBoard     bool            `json:"is_board"` // drawn from text; can be edited
+	// While processing: "queued" behind other files, "check" or "convert",
+	// and how far a conversion is (0..1).
+	Step     string  `json:"step,omitempty"`
+	Progress float64 `json:"progress,omitempty"`
 }
 
 func (s *Server) toMediaDTO(u *store.User, m *store.Media, nodeOf func(int64) *store.Node) mediaDTO {
@@ -36,6 +40,11 @@ func (s *Server) toMediaDTO(u *store.User, m *store.Media, nodeOf func(int64) *s
 	}
 	if m.SourceID.Valid {
 		d.SourceID = &m.SourceID.Int64
+	}
+	if m.Status == "processing" {
+		if d.Step, d.Progress = s.worker.Progress(m.ID); d.Step == "" {
+			d.Step = "queued"
+		}
 	}
 	return d
 }

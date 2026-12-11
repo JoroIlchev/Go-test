@@ -1,6 +1,7 @@
 package media
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -39,6 +40,36 @@ type Worker struct {
 	cur   int64
 	stop  context.CancelFunc
 	done  chan struct{}
+	step  string  // what is being done to it: "check" or "convert"
+	frac  float64 // how far a conversion is, 0..1
+}
+
+// Time limits, so a file that makes ffmpeg hang fails instead of holding up
+// every upload after it. A conversion gets time in proportion to the video.
+var (
+	probeTimeout = 2 * time.Minute // a var so tests can shorten it
+	imageTimeout = 5 * time.Minute
+)
+
+func encodeTimeout(durationMS int64) time.Duration {
+	return 15*time.Minute + 10*time.Duration(durationMS)*time.Millisecond
+}
+
+// Progress tells what the worker is doing to item id: "check" or "convert"
+// with the share done, or "" when it is not on it (waiting in the queue).
+func (w *Worker) Progress(id int64) (step string, frac float64) {
+	w.curMu.Lock()
+	defer w.curMu.Unlock()
+	if w.cur != id {
+		return "", 0
+	}
+	return w.step, w.frac
+}
+
+func (w *Worker) setStep(step string, frac float64) {
+	w.curMu.Lock()
+	w.step, w.frac = step, frac
+	w.curMu.Unlock()
 }
 
 func NewWorker(st *store.Store, storage *Storage, tools Tools, log *slog.Logger) *Worker {
@@ -76,7 +107,7 @@ func (w *Worker) Run(ctx context.Context) {
 			item, stop := context.WithCancel(ctx)
 			done := make(chan struct{})
 			w.curMu.Lock()
-			w.cur, w.stop, w.done = id, stop, done
+			w.cur, w.stop, w.done, w.step, w.frac = id, stop, done, "check", 0
 			w.curMu.Unlock()
 			err := w.process(item, id)
 			// A stopped item was deleted: nothing to mark, whatever ffmpeg said.
@@ -169,7 +200,7 @@ func (w *Worker) inspect(ctx context.Context, m *store.Media, prepare bool) erro
 			r, err := w.tools.Probe(ctx, path)
 			if err == nil && (opts.VideoAuto == "always" || Convertible("video", CheckVideo(m.Ext, r))) {
 				w.log.Info("Автоматично конвертиране на видео", "видео", m.Name)
-				out, err := w.encode(ctx, path, r.Height > r.Width, opts)
+				out, err := w.encode(ctx, path, r.Height > r.Width, r.DurationMS, opts)
 				if err != nil {
 					return fmt.Errorf(i18n.T("автоматичното конвертиране не успя: %w"), err)
 				}
@@ -219,6 +250,8 @@ func (w *Worker) shrinkImage(ctx context.Context, m *store.Media, opts Options) 
 		ext = "jpg" // WebP is not safe on every player
 	}
 	out := filepath.Join(dir, "out."+ext)
+	ctx, cancel := context.WithTimeout(ctx, imageTimeout)
+	defer cancel()
 	if err := w.ffmpeg(ctx, opts.imageArgs(w.storage.Path(m.SHA256, m.Ext), out)); err != nil {
 		return err
 	}
@@ -323,7 +356,7 @@ func (w *Worker) convert(ctx context.Context, m *store.Media) error {
 		return fmt.Errorf(i18n.T("изходният файл липсва: %w"), err)
 	}
 	w.log.Info("Конвертиране на видео", "видео", src.Name, "резултат", m.Name)
-	out, err := w.encode(ctx, w.storage.Path(src.SHA256, src.Ext), src.Height > src.Width, w.optionsFor(ctx, src))
+	out, err := w.encode(ctx, w.storage.Path(src.SHA256, src.Ext), src.Height > src.Width, src.DurationMS, w.optionsFor(ctx, src))
 	if err != nil {
 		return fmt.Errorf(i18n.T("конвертирането не успя: %w"), err)
 	}
@@ -333,15 +366,23 @@ func (w *Worker) convert(ctx context.Context, m *store.Media) error {
 
 // encode converts a video for the players into a temporary MP4 (see
 // Options.videoArgs); the caller removes or adopts it.
-func (w *Worker) encode(ctx context.Context, in string, portrait bool, opts Options) (string, error) {
+func (w *Worker) encode(ctx context.Context, in string, portrait bool, durationMS int64, opts Options) (string, error) {
 	tmp, err := w.storage.TempFile("convert-*.mp4")
 	if err != nil {
 		return "", err
 	}
 	out := tmp.Name()
 	tmp.Close()
-	if err := w.ffmpeg(ctx, opts.videoArgs(in, out, portrait)); err != nil {
+	limit := encodeTimeout(durationMS)
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	w.setStep("convert", 0)
+	args := append([]string{"-progress", "pipe:1", "-nostats"}, opts.videoArgs(in, out, portrait)...)
+	if err := w.ffmpegProgress(ctx, args, durationMS); err != nil {
 		os.Remove(out)
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return "", fmt.Errorf(i18n.T("ffmpeg не завърши за %d мин; файлът може да е повреден"), int(limit.Minutes()))
+		}
 		return "", err
 	}
 	return out, nil
@@ -771,6 +812,36 @@ func (w *Worker) RunCountdowns(ctx context.Context) {
 
 func (w *Worker) ffmpeg(ctx context.Context, args []string) error {
 	return run(command(ctx, w.tools.FFmpeg, args...))
+}
+
+// ffmpegProgress runs an ffmpeg that writes -progress to stdout and turns
+// out_time against the video's length into the item's share done.
+func (w *Worker) ffmpegProgress(ctx context.Context, args []string, durationMS int64) error {
+	cmd := command(ctx, w.tools.FFmpeg, args...)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	sc := bufio.NewScanner(stdout)
+	for sc.Scan() {
+		v, ok := strings.CutPrefix(sc.Text(), "out_time_us=")
+		if us, err := strconv.ParseInt(v, 10, 64); ok && err == nil && durationMS > 0 {
+			w.setStep("convert", min(max(float64(us)/1000/float64(durationMS), 0), 0.99))
+		}
+	}
+	if err := cmd.Wait(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if len(msg) > 500 {
+			msg = msg[len(msg)-500:]
+		}
+		return fmt.Errorf("%v: %s", err, msg)
+	}
+	return nil
 }
 
 // run executes cmd and folds the tail of its output into the error.

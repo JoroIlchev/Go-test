@@ -28,6 +28,13 @@ const ACCEPT = ".jpg,.jpeg,.png,.gif,.webp,.mp4,.m4v,.mov,.webm,.mkv,.avi,.mp3,.
 type KindFilter = "all" | "image" | "video" | "audio";
 const kindLabel = { image: "Снимка", video: "Видео", audio: "Аудио" }; // translated where shown
 
+/** What the hub is doing to a file still processing. */
+function processingLabel(m: Media) {
+  if (m.step === "queued") return t("На опашка…");
+  if (m.step === "convert") return m.progress ? t("Конвертиране… {p}%", { p: Math.floor(m.progress * 100) }) : t("Конвертиране…");
+  return t("Проверка…");
+}
+
 export function MediaLibrary({ me, idx, node }: Props) {
   const canUpload = can(me, node, idx, "create");
   const [items, setItems] = useState<Media[]>([]);
@@ -266,7 +273,7 @@ function MediaCard({ m, inherited, onPreview, onRename, onDelete, onConvert, onE
         <div className="muted small">{meta || " "}</div>
         {inherited && <div className="muted small">{t("от „{name}“", { name: m.owner_name })}</div>}
         <div className="status-row">
-          {m.status === "processing" && <span className="tag busy">{m.source_id ? t("Конвертиране…") : t("Проверка…")}</span>}
+          {m.status === "processing" && <span className="tag busy">{processingLabel(m)}</span>}
           {m.status === "failed" && <span className="tag bad" title={m.error}>{t("Грешка")}</span>}
           {m.status === "ready" && problems.length === 0 && <span className="tag good">✓ {t("Съвместимо")}</span>}
           {m.status === "ready" && problems.length > 0 && (

@@ -57,6 +57,8 @@ export const media: Record<string, string> = {
   "Преглед": "Preview",
   "от „{name}“": "from “{name}”",
   "Конвертиране…": "Converting…",
+  "Конвертиране… {p}%": "Converting… {p}%",
+  "На опашка…": "Queued…",
   "Проверка…": "Checking…",
   "Грешка": "Error",
   "Съвместимо": "Compatible",

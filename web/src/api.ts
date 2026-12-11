@@ -160,6 +160,9 @@ export interface Media {
   convertible: boolean;
   /** Drawn by the hub from text; can be edited in place. */
   is_board: boolean;
+  /** While processing: waiting behind other files, being checked or converted. */
+  step?: "queued" | "check" | "convert";
+  progress?: number;
 }
 
 /** A picture the hub draws from text (menu, price list, hours, timetable). */
