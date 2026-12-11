@@ -207,6 +207,10 @@ details.prep[open] summary { margin-bottom: 4px; }
 .media-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .media-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-row { margin-top: 4px; }
+.upload-target { flex-direction: row; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.upload-target select { width: auto; max-width: 100%; }
+.move-media { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.move-media select { flex: 1 1 140px; min-width: 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
 .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; padding: 3px 10px; border-radius: 99px;
   background: var(--accent-soft); color: var(--accent); }

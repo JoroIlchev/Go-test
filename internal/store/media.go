@@ -183,6 +183,12 @@ func (s *Store) MarkMediaFailed(ctx context.Context, id int64, msg string) error
 	return err
 }
 
+// MoveMedia makes node to the file's owner.
+func (s *Store) MoveMedia(ctx context.Context, id int64, to *Node) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media SET node_id = ? WHERE id = ?`, to.ID, id)
+	return err
+}
+
 func (s *Store) RenameMedia(ctx context.Context, id int64, name string) error {
 	name = strings.TrimSpace(name)
 	if name == "" {

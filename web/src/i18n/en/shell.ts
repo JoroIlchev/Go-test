@@ -79,6 +79,7 @@ export const shell: Record<string, string> = {
   "Паролата трябва да е поне 10 символа": "The password must be at least 10 characters",
   "Няма чакащо устройство с този код": "No pending device has this code",
   "Етикети се слагат само на обекти": "Labels go on sites only",
+  "Файл се мести само към звено над него": "A file moves only to a node above it",
   "Етикетите са за кампаниите на клиентите": "Labels are for clients' campaigns",
   "Има празен етикет": "A label is empty",
   "Файлът още се обработва. Опитайте пак след минута.": "The file is still being processed. Try again in a minute.",

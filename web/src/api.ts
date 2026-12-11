@@ -547,6 +547,7 @@ const messages: Record<string, string> = {
   "the client's units and sites are set up by the hub operator": "Направленията и обектите ги добавя операторът на системата",
   "a plan is set on a client": "Пакетът се задава на клиент",
   "bad number of sites": "Невалиден брой обекти",
+  "a file moves up to a node above it": "Файл се мести само към звено над него",
   "targets must be within the campaign's node": "Може да се излъчва само в звеното на кампанията и под него",
   "labels go on sites": "Етикети се слагат само на обекти",
   "labels are for a client's own campaigns": "Етикетите са за кампаниите на клиентите",

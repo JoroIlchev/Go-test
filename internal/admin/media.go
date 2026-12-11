@@ -306,6 +306,41 @@ func (s *Server) renameMedia(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// moveMedia moves a file up to a node above it, so more of the tree can use
+// it. Campaigns that use it still see it, as it is still above them.
+func (s *Server) moveMedia(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	m, owner := s.mediaFor(w, r)
+	if m == nil {
+		return
+	}
+	var in struct {
+		NodeID int64 `json:"node_id"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	to, err := s.store.Node(r.Context(), in.NodeID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (to.ID == owner.ID || !owner.IsUnder(to))) {
+		writeErr(w, http.StatusBadRequest, "a file moves up to a node above it")
+		return
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if !auth.Can(u, owner, auth.PermEdit) || !auth.Can(u, to, auth.PermCreate) {
+		forbidden(w)
+		return
+	}
+	if err := s.store.MoveMedia(r.Context(), m.ID, to); err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.audit(r, "media.move", to.ID, m.Name+" ("+owner.Name+" → "+to.Name+")")
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) deleteMedia(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
 	m, owner := s.mediaFor(w, r)

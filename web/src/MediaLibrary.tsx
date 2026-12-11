@@ -48,7 +48,12 @@ function processingLabel(m: Media) {
 }
 
 export function MediaLibrary({ me, idx, node }: Props) {
-  const canUpload = can(me, node, idx, "create");
+  // Uploads go as high up as the user may put them, so the whole client can
+  // use the file; the user can pick a lower node instead.
+  const uploadTargets = idx.chain(node).filter((n) => can(me, n, idx, "create"));
+  const canUpload = uploadTargets.length > 0;
+  const [targetId, setTargetId] = useState(uploadTargets[0]?.id ?? node.id);
+  const target = uploadTargets.find((n) => n.id === targetId) ?? node;
   const [items, setItems] = useState<Media[]>([]);
   const [ffmpeg, setFfmpeg] = useState(true);
   const [uploads, setUploads] = useState<Upload[]>([]);
@@ -79,13 +84,13 @@ export function MediaLibrary({ me, idx, node }: Props) {
   // The processing choice is kept on the hub per client or site and applies
   // to every upload below it, whoever uploads.
   useEffect(() => {
-    api<NodePrep>("GET", `/api/nodes/${node.id}/prep`).then(setPrepInfo).catch((e) => setError(errorText(e)));
-  }, [node.id]);
+    api<NodePrep>("GET", `/api/nodes/${target.id}/prep`).then(setPrepInfo).catch((e) => setError(errorText(e)));
+  }, [target.id]);
 
   async function savePrep(p: Prep | null) {
     setError("");
     try {
-      setPrepInfo(await api<NodePrep>("PUT", `/api/nodes/${node.id}/prep`, { prep: p }));
+      setPrepInfo(await api<NodePrep>("PUT", `/api/nodes/${target.id}/prep`, { prep: p }));
     } catch (e) {
       setError(errorText(e));
     }
@@ -114,7 +119,7 @@ export function MediaLibrary({ me, idx, node }: Props) {
     for (let i = 0; i < files.length; i++) {
       const { key, cancel } = queued[i];
       try {
-        const res = await uploadFile(node.id, files[i], (progress) => patch(key, { progress }), undefined, cancel.signal);
+        const res = await uploadFile(target.id, files[i], (progress) => patch(key, { progress }), undefined, cancel.signal);
         if (res.error) patch(key, { error: errorText(new Error(res.error)), done: true });
         else patch(key, { progress: 1, done: true });
       } catch (e) {
@@ -143,6 +148,13 @@ export function MediaLibrary({ me, idx, node }: Props) {
     }
   }
 
+  // The nodes above a file it may be moved up to.
+  const movesTo = (m: Media): TreeNode[] => {
+    const owner = idx.byId.get(m.node_id);
+    if (!owner || !m.can_edit) return [];
+    return idx.chain(owner).slice(0, -1).filter((n) => can(me, n, idx, "create"));
+  };
+
   const q = query.trim().toLowerCase();
   const shown = items.filter((m) =>
     (filter === "all" || m.kind === filter) &&
@@ -153,11 +165,22 @@ export function MediaLibrary({ me, idx, node }: Props) {
   return (
     <div className="media-lib" onDragOver={(e) => { e.preventDefault(); if (canUpload) setDrag(true); }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false); }} onDrop={onDrop}>
+      {uploadTargets.length > 1 && (
+        <label className="upload-target">
+          <span>{t("Качване в")}</span>
+          <select value={target.id} onChange={(e) => setTargetId(Number(e.target.value))}>
+            {uploadTargets.map((n) => <option key={n.id} value={n.id}>{idx.label(n)}</option>)}
+          </select>
+          <span className="muted small">{target.id === uploadTargets[0].id
+            ? t("най-горе: файлът се вижда навсякъде в „{name}“", { name: target.name })
+            : t("файлът се вижда само в „{name}“ и под него", { name: target.name })}</span>
+        </label>
+      )}
       {canUpload && (
         <div className={"dropzone" + (drag ? " over" : "")} onClick={() => inputRef.current?.click()}
           role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}>
           <strong>{t("Пуснете файлове тук")}</strong> {t("или натиснете за избор")}
-          <span className="muted small">{t("Снимки (JPG, PNG, GIF), видео (MP4, MOV…) и аудио (MP3, AAC). Качват се в „{name}“ и се виждат от всичко под него.", { name: node.name })}
+          <span className="muted small">{t("Снимки (JPG, PNG, GIF), видео (MP4, MOV…) и аудио (MP3, AAC). Качват се в „{name}“ и се виждат от всичко под него.", { name: target.name })}
             {" "}{t("Дизайн от Canva с много страници: Сподели → Изтегли → PNG, всички страници — пуснете получения ZIP тук и страниците влизат подред.")}</span>
           <input ref={inputRef} type="file" multiple accept={ACCEPT} hidden
             onChange={(e) => { if (e.target.files?.length) uploadAll([...e.target.files]); e.target.value = ""; }} />
@@ -170,14 +193,14 @@ export function MediaLibrary({ me, idx, node }: Props) {
             <span className="muted small"> — {prepFrom}</span>
           </summary>
           <p className="muted small">
-            {t("Важи за всички следващи файлове, качени в „{name}“ и под него, от всеки потребител. Качените вече файлове не се променят — смалената снимка не може да се върне, затова за кампания с оригинали изберете „Без смаляване“ преди качването.", { name: node.name })}
+            {t("Важи за всички следващи файлове, качени в „{name}“ и под него, от всеки потребител. Качените вече файлове не се променят — смалената снимка не може да се върне, затова за кампания с оригинали изберете „Без смаляване“ преди качването.", { name: target.name })}
           </p>
           {prepInfo?.can_edit ? (
             <>
               <PrepFields value={prep} onChange={changePrep} />
               {prepInfo.own && (
                 <p><button className="ghost" onClick={() => savePrep(null)}>
-                  {node.parent_id ? t("Наследи отгоре") : t("Върни по подразбиране")}
+                  {target.parent_id ? t("Наследи отгоре") : t("Върни по подразбиране")}
                 </button></p>
               )}
             </>
@@ -234,6 +257,8 @@ export function MediaLibrary({ me, idx, node }: Props) {
               }}
               onDelete={() => confirm(t("Да изтрия ли „{name}“?", { name: m.name })) && act(() => api("DELETE", `/api/media/${m.id}`))}
               onConvert={() => act(() => api("POST", `/api/media/${m.id}/convert`))}
+              ups={movesTo(m)} label={(n) => idx.label(n)}
+              onMove={(to) => act(() => api("POST", `/api/media/${m.id}/move`, { node_id: to.id }))}
               onEditBoard={ffmpeg ? () => setBoard(m) : undefined} />
           ))}
         </div>
@@ -256,11 +281,14 @@ export function MediaLibrary({ me, idx, node }: Props) {
   );
 }
 
-function MediaCard({ m, inherited, onPreview, onRename, onDelete, onConvert, onEditBoard }: {
+function MediaCard({ m, inherited, onPreview, onRename, onDelete, onConvert, onEditBoard, ups, label, onMove }: {
   m: Media; inherited: boolean; onPreview: () => void; onRename: () => void; onDelete: () => void; onConvert: () => void;
-  onEditBoard?: () => void;
+  onEditBoard?: () => void; ups: TreeNode[]; label: (n: TreeNode) => string; onMove: (to: TreeNode) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [moveTo, setMoveTo] = useState(0);
+  const dest = ups.find((n) => n.id === moveTo) ?? ups[0]; // the top one unless another is picked
   const errors = m.warnings.filter((w) => w.level === "error");
   // "info" notes say what processing did (shrunk, converted); they are no problem.
   const problems = m.warnings.filter((w) => w.level !== "info");
@@ -307,8 +335,20 @@ function MediaCard({ m, inherited, onPreview, onRename, onDelete, onConvert, onE
           {m.convertible && <button className="primary small-btn" onClick={onConvert}>{t("Конвертирай за Android")}</button>}
           {m.is_board && m.can_edit && m.status === "ready" && onEditBoard && <button className="link small" onClick={onEditBoard}>{t("Редактирай таблото")}</button>}
           {m.can_edit && <button className="link small" onClick={onRename}>{t("Преименувай")}</button>}
+          {ups.length > 0 && !moving && (
+            <button className="link small" title={t("Файлът става достъпен за всичко под новото звено")} onClick={() => setMoving(true)}>{t("Премести по-нагоре")}</button>
+          )}
           {m.can_edit && <button className="link small danger" onClick={onDelete}>{m.status === "processing" ? t("Спри и изтрий") : t("Изтрий")}</button>}
         </div>
+        {moving && (
+          <div className="move-media">
+            <select value={dest?.id} onChange={(e) => setMoveTo(Number(e.target.value))}>
+              {ups.map((n) => <option key={n.id} value={n.id}>{label(n)}</option>)}
+            </select>
+            <button className="primary small-btn" onClick={() => { setMoving(false); if (dest) onMove(dest); }}>{t("Премести")}</button>
+            <button className="link small" onClick={() => setMoving(false)}>{t("Отказ")}</button>
+          </div>
+        )}
       </div>
     </div>
   );
