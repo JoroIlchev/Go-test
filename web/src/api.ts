@@ -564,6 +564,10 @@ const messages: Record<string, string> = {
   "end must be after start": "Краят трябва да е след началото",
   "the client's units and sites are set up by the hub operator": "Направленията и обектите ги добавя операторът на системата",
   "a plan is set on a client": "Пакетът се задава на клиент",
+  "only a division or a site moves": "Мести се само направление или обект",
+  "a node moves under the client or a division of the same client, not under itself": "Звеното се мести под клиента или под направление на същия клиент, не под себе си",
+  "a division with units cannot become a site": "Направление със звена под себе си не може да стане обект",
+  "a site with screens cannot become a division": "Обект със свързани екрани не може да стане направление",
   "bad number of sites": "Невалиден брой обекти",
   "a file moves up to a node above it": "Файл се мести само към звено над него",
   "targets must be within the campaign's node": "Може да се излъчва само в звеното на кампанията и под него",
@@ -687,6 +691,15 @@ export function serverText(msg: string): string {
   if (messages[msg]) return t(messages[msg]);
   const n = /^the table answered (\d+)$/.exec(msg);
   if (n) return t("Таблицата отговори с грешка {code}", { code: n[1] });
+  if (msg.startsWith("campaigns from above") || msg.startsWith("files from above")) {
+    // "campaigns from above play here: "A", "B"; files from above are used here: "X""
+    return msg.split("; ").map((part) => {
+      const names = part.slice(part.indexOf(": ") + 2).replace(/"/g, "");
+      return part.startsWith("campaigns")
+        ? t("Кампании на звената, които напуска, вървят на неговите екрани: {names}. Махнете го от тях или ги преместете по-нагоре.", { names })
+        : t("Кампаниите му ползват файлове от звената, които напуска: {names}. Преместете файловете по-нагоре от „Медия“.", { names });
+    }).join(" ");
+  }
   const sites = /^the plan allows up to (\d+) sites$/.exec(msg);
   if (sites) return t("Пакетът ви е до {n} обекта. За още се обърнете към оператора на системата.", { n: sites[1] });
   return t(msg);
@@ -694,7 +707,8 @@ export function serverText(msg: string): string {
 
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) {
-    if (messages[e.message] || e.message.startsWith("the table answered") || e.message.startsWith("the plan allows")) return serverText(e.message);
+    if (messages[e.message] || e.message.startsWith("the table answered") || e.message.startsWith("the plan allows") ||
+      e.message.startsWith("campaigns from above") || e.message.startsWith("files from above")) return serverText(e.message);
     const m = /^media "(.+)" is not (ready yet|available here)$/.exec(e.message);
     if (m) return m[2] === "ready yet" ? t("„{name}“ още се обработва", { name: m[1] }) : t("„{name}“ не е достъпен за това звено", { name: m[1] });
     return t(e.message);

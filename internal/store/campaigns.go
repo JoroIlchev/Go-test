@@ -93,6 +93,67 @@ func (s *Store) CampaignsAround(ctx context.Context, n *Node) ([]*Campaign, erro
 	return out, rows.Err()
 }
 
+// CampaignsAt returns the campaigns owned by the nodes ids.
+func (s *Store) CampaignsAt(ctx context.Context, ids []int64) ([]*Campaign, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+campaignCols+` FROM campaigns WHERE node_id IN (`+placeholders(len(ids))+`) ORDER BY name`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Campaign
+	for rows.Next() {
+		c, err := scanCampaign(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// MediaUsedUnder names the files owned by the nodes owners that campaigns
+// owned at or below n use in their draft, live or waiting version.
+func (s *Store) MediaUsedUnder(ctx context.Context, n *Node, owners []int64) ([]string, error) {
+	if len(owners) == 0 {
+		return nil, nil
+	}
+	args := make([]any, 0, len(owners)+1)
+	for _, id := range owners {
+		args = append(args, id)
+	}
+	args = append(args, n.Path+"%")
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT DISTINCT m.name FROM media m
+		 JOIN campaign_media cm ON cm.media_id = m.id
+		 JOIN campaigns c ON c.id = cm.campaign_id
+		 LEFT JOIN campaign_versions v ON v.id = cm.version_id
+		 WHERE m.node_id IN (`+placeholders(len(owners))+`)
+		   AND c.node_id IN (SELECT id FROM nodes WHERE path LIKE ?)
+		   AND (cm.version_id IS NULL OR v.status = 'pending' OR cm.version_id = c.live_version_id)
+		 ORDER BY m.name`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}
+
 // LiveCampaigns returns every campaign of a client that has a live version, with that version.
 func (s *Store) LiveCampaigns(ctx context.Context, clientID int64) ([]*Campaign, []*Version, error) {
 	rows, err := s.db.QueryContext(ctx,

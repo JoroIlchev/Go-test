@@ -36,6 +36,9 @@ export function NodePanel({ me, idx, node, serverTime, onChange, onSelect }: Pro
   const content = useNodeContent(node.id, serverTime);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"overview" | "campaigns" | "media">(node.house ? "campaigns" : "overview");
+  const [moving, setMoving] = useState(false);
+  // Moving takes it from its parent and adds it elsewhere: both need an admin.
+  const canMove = !node.house && node.kind !== "client" && grows && parent !== undefined && isAdminOf(me, parent, idx);
 
   if (node.house) {
     return (
@@ -84,9 +87,12 @@ export function NodePanel({ me, idx, node, serverTime, onChange, onSelect }: Pro
         <span className={"pill kind-" + node.kind}>{kindLabel[node.kind]}</span>
         <span className="spacer" />
         {admin && <button className="ghost" onClick={rename}>{t("Преименувай")}</button>}
+        {canMove && !moving && <button className="ghost" onClick={() => setMoving(true)}>{t("Премести")}</button>}
         {canDelete && <button className="ghost danger" onClick={remove}>{t("Изтрий")}</button>}
       </div>
       {error && <div className="error">{error}</div>}
+      {moving && <MoveCard me={me} idx={idx} node={node} sitesFull={sitesFull}
+        onDone={async () => { setMoving(false); await onChange(); }} onCancel={() => setMoving(false)} />}
       <EmergencyCard node={node} />
 
       <div className="tabs">
@@ -276,6 +282,63 @@ function AddLinkDevice({ site, onChange, onSelect }: { site: TreeNode; onChange:
       <button className="ghost">+ {t("Устройство с личен линк")}</button>
       {error && <span className="error">{error}</span>}
       <span className="muted small">{t("Самостоятелно регистриралите се устройства се свързват от „Чакащи устройства“.")}</span>
+    </form>
+  );
+}
+
+/** Moves the node under another division (or the client) of the same client,
+ *  and may turn an empty division into a site or a site without screens into
+ *  a division. The hub says what stands in the way, if anything does. */
+function MoveCard({ me, idx, node, sitesFull, onDone, onCancel }: {
+  me: User; idx: TreeIndex; node: TreeNode; sitesFull: boolean; onDone: () => Promise<void>; onCancel: () => void;
+}) {
+  const below = (n: TreeNode) => idx.chain(n).some((x) => x.id === node.id);
+  const places = idx.nodes
+    .filter((n) => n.client_id === node.client_id && !n.house && n.kind !== "site" && !below(n) && isAdminOf(me, n, idx))
+    .sort((a, b) => idx.label(a).localeCompare(idx.label(b)));
+  const [to, setTo] = useState(node.parent_id ?? 0);
+  const [kind, setKind] = useState<Kind>(node.kind);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const hasUnits = (idx.children.get(node.id) ?? []).length > 0;
+  const hasScreens = idx.devicesUnder(node).length > 0;
+  const same = to === node.parent_id && kind === node.kind;
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api("POST", `/api/nodes/${node.id}/move`, { parent_id: to, kind });
+      await onDone();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card" onSubmit={submit}>
+      <h3>{t("Премести „{name}“", { name: node.name })}</h3>
+      <label>{t("Под")}
+        <select value={to} onChange={(e) => setTo(Number(e.target.value))}>
+          {places.map((n) => <option key={n.id} value={n.id}>{idx.label(n)}</option>)}
+        </select>
+      </label>
+      <fieldset>
+        <legend>{t("Тип")}</legend>
+        <label className="radio"><input type="radio" checked={kind === "group"} disabled={hasScreens && node.kind === "site"} onChange={() => setKind("group")} />
+          {t("Направление: може да има звена под себе си")}</label>
+        <label className="radio"><input type="radio" checked={kind === "site"} disabled={hasUnits || (sitesFull && node.kind !== "site")} onChange={() => setKind("site")} />
+          {t("Обект: към него се свързват екрани")}</label>
+      </fieldset>
+      <p className="muted small">{t("Всичко под звеното (обекти, екрани, кампании и файлове) се мести с него. Екраните започват да получават кампаниите на новото място, а тези на мястото, което напуска, спират.")}</p>
+      {error && <div className="error">{error}</div>}
+      <div className="row">
+        <button className="primary" disabled={busy || same || !to}>{t("Премести")}</button>
+        <button type="button" className="ghost" onClick={onCancel}>{t("Отказ")}</button>
+      </div>
     </form>
   );
 }

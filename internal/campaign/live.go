@@ -46,6 +46,11 @@ func Live(ctx context.Context, st *store.Store, loc *time.Location, site *store.
 			warn("Повредена кампания, пропуска се", "версия", v.ID, "грешка", err)
 			continue
 		}
+		// A client's campaign plays only under its own node: a version
+		// published before its targets moved elsewhere in the tree stays put.
+		if c := byID[v.CampaignID]; c != nil && c.ClientID == site.ClientID && !onPath[c.NodeID] {
+			continue
+		}
 		targeted := slices.Contains(spec.Devices, device)
 		for _, t := range spec.Targets {
 			if onPath[t] {

@@ -19,6 +19,7 @@ func init() {
 		"Създадено звено":                     "Node created",
 		"Преименувано звено":                  "Node renamed",
 		"Изтрито звено":                       "Node deleted",
+		"Преместено звено":                    "Node moved",
 		"Сменен график на проверките":         "Check schedule changed",
 		"Сменена обработка при качване":       "Upload processing changed",
 		"Сменен бранд":                        "Brand changed",

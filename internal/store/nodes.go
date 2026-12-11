@@ -235,6 +235,38 @@ func (s *Store) SetNodeTags(ctx context.Context, id int64, tags []string) error 
 	return nil
 }
 
+// MoveNode puts n under parent as kind ("group" or "site"), with everything
+// below it; the caller has checked the move keeps the tree sound (the same
+// client, parent not a site nor under n, a site without units, a division
+// without screens). A division that becomes one drops a site's labels.
+func (s *Store) MoveNode(ctx context.Context, n, parent *Node, kind string) (*Node, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE nodes SET parent_id = ?, kind = ? WHERE id = ?`, parent.ID, kind, n.ID); err != nil {
+		return nil, err
+	}
+	if kind != "site" {
+		if _, err := tx.ExecContext(ctx, `UPDATE nodes SET tags = '[]' WHERE id = ?`, n.ID); err != nil {
+			return nil, err
+		}
+	}
+	// The paths below n start with n's own: swap that start for the new one.
+	newPath := parent.Path + strconv.FormatInt(n.ID, 10) + "/"
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE nodes SET path = ? || substr(path, ?) WHERE path LIKE ?`,
+		newPath, len(n.Path)+1, n.Path+"%"); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	s.notify() // the screens below get what plays at the new place
+	return s.Node(ctx, n.ID)
+}
+
 // HasTag reports whether the node carries any of tags, ignoring case.
 func (n *Node) HasTag(tags []string) bool {
 	for _, a := range n.Tags {

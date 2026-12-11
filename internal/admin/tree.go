@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"marquee/internal/auth"
+	"marquee/internal/campaign"
 	"marquee/internal/store"
 )
 
@@ -306,6 +307,179 @@ func (s *Server) createNode(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "node.create", n.ID, n.Kind+" "+n.Name)
 	writeJSON(w, http.StatusCreated, toNodeDTO(n))
+}
+
+// moveNode puts a division or a site under another node of the same client,
+// with everything below it, and may at the same time turn a division without
+// units into a site or a site without screens into a division. A move that
+// would leave something playing out of place is refused with what stands in
+// the way: a campaign of a node it leaves that aims at it, or a file of such
+// a node that its campaigns use. Both are fixed by moving them up first.
+func (s *Server) moveNode(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	n := s.pathNode(w, r)
+	if n == nil {
+		return
+	}
+	var in struct {
+		ParentID int64  `json:"parent_id"`
+		Kind     string `json:"kind"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Kind == "" {
+		in.Kind = n.Kind
+	}
+	if n.Kind == "client" || n.House || (in.Kind != "group" && in.Kind != "site") {
+		writeErr(w, http.StatusBadRequest, "only a division or a site moves")
+		return
+	}
+	ctx := r.Context()
+	parent, err := s.store.Node(ctx, in.ParentID)
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	if parent.ClientID != n.ClientID || parent.Kind == "site" || parent.House || parent.IsUnder(n) {
+		writeErr(w, http.StatusBadRequest, "a node moves under the client or a division of the same client, not under itself")
+		return
+	}
+	from, err := s.store.Node(ctx, n.ParentID.Int64)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	// Taking it from one place and adding it to another.
+	if !auth.Can(u, from, auth.PermAdmin) || !auth.Can(u, parent, auth.PermAdmin) {
+		forbidden(w)
+		return
+	}
+	lock := "group"
+	if in.Kind == "site" && n.Kind != "site" {
+		lock = "site"
+	}
+	if s.treeLocked(w, r, u, n.ClientID, lock) {
+		return
+	}
+	below, err := s.store.Subtree(ctx, n)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	devices, err := s.store.DevicesUnder(ctx, n)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if in.Kind == "site" && len(below) > 1 {
+		writeErr(w, http.StatusBadRequest, "a division with units cannot become a site")
+		return
+	}
+	if in.Kind == "group" && n.Kind == "site" && len(devices) > 0 {
+		writeErr(w, http.StatusBadRequest, "a site with screens cannot become a division")
+		return
+	}
+	if msg, err := s.moveConflicts(r, n, parent, below, devices); err != nil {
+		s.fail(w, err)
+		return
+	} else if msg != "" {
+		writeErr(w, http.StatusConflict, msg)
+		return
+	}
+	moved, err := s.store.MoveNode(ctx, n, parent, in.Kind)
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	what := n.Name + ": " + from.Name + " → " + parent.Name
+	if in.Kind != n.Kind {
+		what += " (" + n.Kind + " → " + in.Kind + ")"
+	}
+	s.audit(r, "node.move", n.ID, what)
+	writeJSON(w, http.StatusOK, toNodeDTO(moved))
+}
+
+// moveConflicts says what keeps n from moving under parent: campaigns of the
+// nodes it leaves that aim at it or its screens, and files of those nodes
+// its campaigns use; "" when nothing does.
+func (s *Server) moveConflicts(r *http.Request, n, parent *store.Node, below []*store.Node, devices []*store.Device) (string, error) {
+	stays := map[int64]bool{}
+	for _, id := range parent.AncestorIDs() {
+		stays[id] = true
+	}
+	var lost []int64
+	for _, id := range n.AncestorIDs() {
+		if id != n.ID && !stays[id] {
+			lost = append(lost, id)
+		}
+	}
+	inside := map[int64]bool{}
+	for _, b := range below {
+		inside[b.ID] = true
+	}
+	screens := map[int64]bool{}
+	for _, d := range devices {
+		screens[d.ID] = true
+	}
+	ctx := r.Context()
+	campaigns, err := s.store.CampaignsAt(ctx, lost)
+	if err != nil {
+		return "", err
+	}
+	var names []string
+	for _, c := range campaigns {
+		specs := []string{c.Draft}
+		versions, err := s.store.Versions(ctx, c.ID)
+		if err != nil {
+			return "", err
+		}
+		for _, v := range versions {
+			if v.Status == "pending" || (c.LiveVersionID.Valid && v.ID == c.LiveVersionID.Int64) {
+				specs = append(specs, v.Spec)
+			}
+		}
+		if aimsAt(specs, inside, screens) {
+			names = append(names, strconv.Quote(c.Name))
+		}
+	}
+	files, err := s.store.MediaUsedUnder(ctx, n, lost)
+	if err != nil {
+		return "", err
+	}
+	var parts []string
+	if len(names) > 0 {
+		parts = append(parts, "campaigns from above play here: "+strings.Join(names, ", "))
+	}
+	if len(files) > 0 {
+		quoted := make([]string, len(files))
+		for i, f := range files {
+			quoted[i] = strconv.Quote(f)
+		}
+		parts = append(parts, "files from above are used here: "+strings.Join(quoted, ", "))
+	}
+	return strings.Join(parts, "; "), nil
+}
+
+// aimsAt reports whether any of the specs targets one of the nodes or screens.
+func aimsAt(specs []string, nodes, screens map[int64]bool) bool {
+	for _, raw := range specs {
+		spec, err := campaign.ParseSpec(raw)
+		if err != nil {
+			continue
+		}
+		for _, t := range spec.Targets {
+			if nodes[t] {
+				return true
+			}
+		}
+		for _, d := range spec.Devices {
+			if screens[d] {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *Server) renameNode(w http.ResponseWriter, r *http.Request) {
