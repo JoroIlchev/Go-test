@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, errorText, type Brand, type Media, type NodeBrand, type TreeNode } from "./api";
-import { FONTS } from "./SlideshowDialog";
+import { api, ApiError, errorText, uploadFile, type Brand, type Media, type NodeBrand, type TreeNode } from "./api";
+import { familyOf, useFonts } from "./fonts";
 import { t } from "./i18n";
 
 const MAX_COLORS = 5;
@@ -10,6 +10,7 @@ export function BrandCard({ node }: { node: TreeNode }) {
   const [info, setInfo] = useState<NodeBrand | null>(null);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
+  const { fonts, reload: reloadFonts } = useFonts(node.id);
 
   useEffect(() => {
     setEditing(false);
@@ -44,10 +45,11 @@ export function BrandCard({ node }: { node: TreeNode }) {
         <div className="brand-view">
           {info.logo?.has_thumb && <img className="brand-logo" src={`/api/media/${info.logo.id}/thumb`} alt={t("Лого")} />}
           {b.colors.map((c) => <span key={c} className="swatch static" style={{ background: c }} title={c} />)}
-          {b.font && <span className="muted">{FONTS.find((f) => f[0] === b.font)?.[1] ?? b.font}</span>}
+          {b.font && <span className="muted" style={{ fontFamily: familyOf(fonts, b.font) }}>{fonts.find((f) => f[0] === b.font)?.[1] ?? b.font}</span>}
         </div>
       ))}
-      {editing && <BrandForm node={node} initial={b} canInherit={info.own} onSave={save} onCancel={() => setEditing(false)} />}
+      {editing && <BrandForm node={node} initial={b} canInherit={info.own} fonts={fonts} onFontAdded={reloadFonts}
+        onSave={save} onCancel={() => setEditing(false)} />}
       {error && <div className="error">{error}</div>}
       <p className="muted small">
         {t("Важи за „{name}“ и всичко под него. При „Видео от снимки“ цветовете излизат първи, шрифтът е избран, а логото може да се сложи в ъгъла на видеото.", { name: node.name })}
@@ -56,18 +58,64 @@ export function BrandCard({ node }: { node: TreeNode }) {
   );
 }
 
-function BrandForm({ node, initial, canInherit, onSave, onCancel }: {
-  node: TreeNode; initial: Brand; canInherit: boolean; onSave: (b: Brand | null) => void; onCancel: () => void;
+function BrandForm({ node, initial, canInherit, fonts, onFontAdded, onSave, onCancel }: {
+  node: TreeNode; initial: Brand; canInherit: boolean; fonts: [string, string, string][]; onFontAdded: () => void;
+  onSave: (b: Brand | null) => void; onCancel: () => void;
 }) {
   const [logo, setLogo] = useState(initial.logo_id ?? 0);
   const [colors, setColors] = useState(initial.colors);
-  const [font, setFont] = useState<Brand["font"] | "">(initial.font ?? "");
+  const [font, setFont] = useState(initial.font ?? "");
   const [images, setImages] = useState<Media[]>([]);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    api<{ items: Media[] }>("GET", `/api/media?node_id=${node.id}`)
-      .then((r) => setImages(r.items.filter((m) => m.kind === "image" && m.status === "ready"))).catch(() => {});
-  }, [node.id]);
+  const loadImages = () => api<{ items: Media[] }>("GET", `/api/media?node_id=${node.id}`)
+    .then((r) => {
+      const ready = r.items.filter((m) => m.kind === "image" && m.status === "ready");
+      // PNG first: a logo is best with a see-through background.
+      setImages([...ready.filter((m) => m.ext === "png"), ...ready.filter((m) => m.ext !== "png")]);
+      return r.items;
+    });
+  useEffect(() => { loadImages().catch(() => {}); }, [node.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The logo goes into the node's media like any picture, and is picked once processed.
+  async function uploadLogo(f: File) {
+    setBusy(t("Качване на логото…"));
+    setError("");
+    try {
+      const res = await uploadFile(node.id, f, () => {}, { image_screen: "off", image_quality: "high", video_auto: "problems", video_max: 1080, video_quality: "normal" });
+      if (res.error || !res.media) throw new ApiError(400, res.error ?? "upload failed");
+      for (let i = 0; i < 60; i++) {
+        const items = await loadImages();
+        const m = items.find((x) => x.id === res.media!.id);
+        if (m?.status === "ready") { setLogo(m.id); break; }
+        if (m?.status === "failed") throw new ApiError(400, m.error);
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function uploadFont(f: File) {
+    setBusy(t("Качване на шрифта…"));
+    setError("");
+    try {
+      const fd = new FormData();
+      fd.append("file", f, f.name);
+      const resp = await fetch(`/api/nodes/${node.id}/fonts`, { method: "POST", headers: { "X-Marquee": "1" }, body: fd });
+      const out = await resp.json();
+      if (!resp.ok) throw new ApiError(resp.status, out.error ?? resp.statusText);
+      onFontAdded();
+      setFont(out.key);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy("");
+    }
+  }
 
   return (
     <div className="brand-form">
@@ -83,7 +131,12 @@ function BrandForm({ node, initial, canInherit, onSave, onCancel }: {
           </button>
         ))}
       </div>
-      <p className="muted small">{t("Качете логото в „Медия“ — най-добре PNG с прозрачен фон.")}</p>
+      <label className="ghost btn-link file-link">
+        {t("Качи лого")}
+        <input type="file" accept="image/png,image/jpeg,image/webp" hidden
+          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadLogo(f); }} />
+      </label>
+      <p className="muted small">{t("Най-добре PNG с прозрачен фон; качва се в „Медия“ на „{name}“ без смаляване. PNG файловете са първи.", { name: node.name })}</p>
 
       <h4>{t("Фирмени цветове")}</h4>
       <div className="swatches">
@@ -97,11 +150,18 @@ function BrandForm({ node, initial, canInherit, onSave, onCancel }: {
       </div>
 
       <label>{t("Фирмен шрифт")}
-        <select value={font} onChange={(e) => setFont(e.target.value as Brand["font"] | "")}>
+        <select value={font} onChange={(e) => setFont(e.target.value)} style={{ fontFamily: font ? familyOf(fonts, font) : undefined }}>
           <option value="">{t("Без")}</option>
-          {FONTS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
+          {fonts.map(([v, l, family]) => <option key={v} value={v} style={{ fontFamily: family }}>{t(l)}</option>)}
         </select>
       </label>
+      <label className="ghost btn-link file-link">
+        {t("Качи шрифт (TTF или OTF)")}
+        <input type="file" accept=".ttf,.otf" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadFont(f); }} />
+      </label>
+      {font && <p className="brand-font-sample" style={{ fontFamily: familyOf(fonts, font) }}>{t("Пролетна промоция −20%")}</p>}
+      {busy && <p className="muted small">{busy}</p>}
+      {error && <div className="error">{error}</div>}
 
       <div className="inline-form">
         <button className="primary" onClick={() => onSave({ logo_id: logo || undefined, colors, font: font || undefined })}>{t("Запази")}</button>

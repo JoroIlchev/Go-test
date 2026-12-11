@@ -123,6 +123,9 @@ func New(st *store.Store, log *slog.Logger, cfg Config) *Server {
 	s.mux.Handle("POST /api/nodes/{id}/move", s.authed(s.moveNode))
 	s.mux.Handle("GET /api/nodes/{id}/calendar", s.authed(s.nodeCalendar))
 	s.mux.Handle("GET /api/nodes/{id}/journal", s.authed(s.nodeJournal))
+	s.mux.Handle("GET /api/nodes/{id}/fonts", s.authed(s.listFonts))
+	s.mux.Handle("POST /api/nodes/{id}/fonts", s.authed(s.uploadFont))
+	s.mux.Handle("GET /api/fonts/{id}/file", s.authed(s.fontFile))
 	s.mux.Handle("PUT /api/nodes/{id}/plan", s.authed(s.setPlan))
 	s.mux.Handle("PUT /api/nodes/{id}/tags", s.authed(s.setNodeTags))
 
@@ -196,6 +199,8 @@ func New(st *store.Store, log *slog.Logger, cfg Config) *Server {
 	s.mux.Handle("PATCH /api/staff/{id}", s.superOnly(s.updateStaff))
 
 	s.mux.Handle("/", spaHandler(web))
+	// The renderer draws with the fonts clients uploaded, found here.
+	media.CustomFont = s.customFont
 	return s
 }
 

@@ -232,6 +232,8 @@ label.chip { flex-direction: row; cursor: pointer; white-space: nowrap; }
 .warn-box ul { margin: 6px 0; padding-left: 18px; }
 .done-box { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
 .done-box .icon { margin-left: auto; }
+.brand-form .file-link { display: inline-block; width: auto; margin: 4px 0 2px; }
+.brand-font-sample { font-size: 22px; font-weight: 700; margin: 4px 0 8px; }
 .usage { margin: 4px 0 0; padding-left: 16px; }
 .file-link { cursor: pointer; color: var(--accent); }
 .journal td { vertical-align: top; }

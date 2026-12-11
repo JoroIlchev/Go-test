@@ -3,6 +3,7 @@ import {
   api, errorText, type Media, type NodeBrand, type SavedStyle, type Slide, type Slideshow, type SlideshowLogo, type SlideshowStyle, type TextStyle,
 } from "./api";
 import { formatDuration } from "./model";
+import { familyOf, useFonts } from "./fonts";
 import { locale, t } from "./i18n";
 
 interface Props {
@@ -31,14 +32,7 @@ const TRANSITIONS: [string, string][] = [
 ];
 const DEFAULT_S = 5;
 
-export const FONTS: [TextStyle["font"], string, string][] = [
-  ["arial", "Arial", "Arial, sans-serif"],
-  ["segoe", "Segoe UI", "'Segoe UI', sans-serif"],
-  ["impact", "Impact (реклами)", "Impact, sans-serif"],
-  ["verdana", "Verdana", "Verdana, sans-serif"],
-  ["georgia", "Georgia", "Georgia, serif"],
-  ["comic", "Comic Sans", "'Comic Sans MS', cursive"],
-];
+export { FONTS } from "./fonts";
 // The preview repeats the animation so it can be seen without rendering.
 const ANIMS: [string, string][] = [["", "Веднага, без анимация"], ["fade", "Плавно изсветляване"], ["rise", "Изплува отдолу"], ["slide", "Влиза отляво"]];
 const SIZES: [TextStyle["size"], string, number][] = [["s", "Малък", 0.045], ["m", "Среден", 0.065], ["l", "Голям", 0.09], ["xl", "Огромен", 0.12]];
@@ -66,6 +60,7 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
   const images = library.filter((m) => m.kind === "image" && m.status === "ready");
   const audios = library.filter((m) => m.kind === "audio" && m.status === "ready");
   const byId = new Map(library.map((m) => [m.id, m]));
+  const { fonts } = useFonts(nodeId);
   const [name, setName] = useState(initialName ?? t("Слайдшоу"));
   const [sh, setSh] = useState<Slideshow>({
     items: [], transition: "fade", transition_s: 1, motion: true, background: "blur", portrait: false, repeat_to_s: 60,
@@ -264,7 +259,7 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
               {shown?.text?.trim() && (
                 <div key={`${cur}-${st.anim ?? ""}`} className={`ss-caption pos-${shown.text_pos ?? "bottom"} box-${st.box}${st.anim ? " anim-" + st.anim : ""}`} style={{
                   color: st.color,
-                  fontFamily: FONTS.find((f) => f[0] === st.font)?.[2] ?? "sans-serif",
+                  fontFamily: familyOf(fonts, st.font),
                   fontSize: `calc(${SIZES.find((x) => x[0] === st.size)?.[2] ?? 0.065} * 100cqmin)`,
                 }}>{shown.text.trim()}</div>
               )}
@@ -284,8 +279,8 @@ export function SlideshowDialog({ nodeId, library, initial, initialName, replace
                 <legend>{t("Текст")}</legend>
                 <div className="grid2">
                   <label>{t("Шрифт")}
-                    <select value={st.font} onChange={(e) => setStyle({ font: e.target.value as TextStyle["font"] })}>
-                      {FONTS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
+                    <select value={st.font} onChange={(e) => setStyle({ font: e.target.value })}>
+                      {fonts.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
                     </select>
                   </label>
                   <label>{t("Размер")}

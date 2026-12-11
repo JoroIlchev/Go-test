@@ -154,7 +154,7 @@ func (b *Board) Normalize() error {
 	if b.Font == "" {
 		b.Font = "arial"
 	}
-	if _, ok := Fonts[b.Font]; !ok {
+	if !KnownFont(b.Font) {
 		return fmt.Errorf("invalid font %q", b.Font)
 	}
 	for _, c := range []*string{&b.Background, &b.TitleColor, &b.TextColor, &b.ValueColor} {

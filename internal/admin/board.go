@@ -36,8 +36,8 @@ func (s *Server) checkBoard(r *http.Request, node *store.Node, b *media.Board) s
 	if err := b.Normalize(); err != nil {
 		return err.Error()
 	}
-	if _, err := media.FindFont(media.Fonts[b.Font]); err != nil {
-		return "font not available on the server"
+	if msg := s.fontFor(r.Context(), node, b.Font); msg != "" {
+		return msg
 	}
 	if b.ImageID != 0 {
 		if _, msg := s.usableMedia(r.Context(), node, b.ImageID, "image", s.nodeLookup(r)); msg != "" {

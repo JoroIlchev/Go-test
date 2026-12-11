@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, errorText, serverText, type Board, type BoardRow, type BoardWeather, type Place, type Media, type NodeBrand } from "./api";
-import { FONTS } from "./SlideshowDialog";
+import { familyOf, useFonts, type FontChoice } from "./fonts";
 import { t } from "./i18n";
 
 interface Props {
@@ -114,10 +114,10 @@ function layout(b: Board) {
   return { left, right, footer, qr, title, subtitle, rows, fs, rowH, top };
 }
 
-function Preview({ board, bg }: { board: Board; bg?: Media }) {
+function Preview({ board, bg, fonts }: { board: Board; bg?: Media; fonts: FontChoice[] }) {
   const b = resolved(board);
   const L = layout(b);
-  const family = FONTS.find((f) => f[0] === b.font)?.[2] ?? "sans-serif";
+  const family = familyOf(fonts, b.font);
   const mid = (L.left + L.right) / 2;
   return (
     <svg className="board-preview" viewBox={`0 0 ${b.w} ${b.h}`} style={{ aspectRatio: `${b.w} / ${b.h}` }} fontFamily={family} fontWeight={700}>
@@ -159,6 +159,7 @@ function ColorField({ label, value, brand, onChange }: { label: string; value: s
 
 /** Makes or edits a picture drawn from text: menu, price list, hours, timetable. */
 export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) {
+  const { fonts } = useFonts(nodeId);
   const images = library.filter((m) => m.kind === "image" && m.status === "ready" && m.id !== edit?.id);
   const [name, setName] = useState(edit?.name ?? "");
   const [b, setB] = useState<Board>({
@@ -389,7 +390,7 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
             </div>
 
             <div className="ss-options">
-              <Preview board={b} bg={bg} />
+              <Preview board={b} bg={bg} fonts={fonts} />
               <label>{t("Размер")}
                 <select value={sizeKey} onChange={(e) => {
                   if (e.target.value === "custom") { setCustom(true); return; }
@@ -409,8 +410,8 @@ export function BoardDialog({ nodeId, library, edit, onClose, onSaved }: Props) 
               )}
               <p className="muted small">{t("За странична зона изберете размера, който редакторът на кампанията показва под плъзгача.")}</p>
               <label>{t("Шрифт")}
-                <select value={b.font} onChange={(e) => set({ font: e.target.value as Board["font"] })}>
-                  {FONTS.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
+                <select value={b.font} onChange={(e) => set({ font: e.target.value })}>
+                  {fonts.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
                 </select>
               </label>
               <fieldset>

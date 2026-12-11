@@ -602,6 +602,10 @@ const messages: Record<string, string> = {
   "unknown media": "Файлът не е намерен",
   "text may be at most 300 characters": "Текстът може да е най-много 300 знака",
   "font not available on the server": "Шрифтът липсва на сървъра",
+  "invalid font": "Този шрифт не е достъпен тук",
+  "a TTF or OTF file of up to 15 MB": "Изберете TTF или OTF файл до 15 MB",
+  "not a font file": "Файлът не е шрифт",
+  "the font has no Cyrillic letters": "Шрифтът няма кирилица: българският текст би излязъл с квадратчета",
   "write a title or at least one row": "Напишете заглавие или поне един ред",
   "the board is still being drawn": "Таблото още се рисува",
   "invalid table link": "Невалиден линк към таблица",
@@ -692,7 +696,8 @@ export interface Slide {
 }
 
 export interface TextStyle {
-  font: "arial" | "segoe" | "georgia" | "impact" | "verdana" | "comic";
+  /** A built-in font ("arial") or one the client uploaded ("f:12"). */
+  font: string;
   size: "s" | "m" | "l" | "xl";
   color: string;
   box: "none" | "dark" | "light";

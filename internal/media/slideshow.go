@@ -112,6 +112,28 @@ var Fonts = map[string]string{
 	"comic":   "comicbd.ttf",
 }
 
+// CustomFont finds the file of a font a client uploaded, by its key
+// ("f:12"); the admin sets it. ok is false for keys it does not know.
+var CustomFont = func(key string) (path string, ok bool) { return "", false }
+
+// KnownFont reports whether key names a font to draw with: a built-in one or
+// one a client uploaded.
+func KnownFont(key string) bool {
+	if _, ok := Fonts[key]; ok {
+		return true
+	}
+	_, ok := CustomFont(key)
+	return ok
+}
+
+// FontPath is the file to draw the font key with.
+func FontPath(key string) (string, error) {
+	if p, ok := CustomFont(key); ok {
+		return p, nil
+	}
+	return FindFont(Fonts[key])
+}
+
 // Font sizes as a fraction of the screen's short side.
 var textSizes = map[string]float64{"s": 0.045, "m": 0.065, "l": 0.09, "xl": 0.12}
 
@@ -212,7 +234,7 @@ func (sh *Slideshow) Normalize() error {
 	if st.Box == "" {
 		st.Box = "dark"
 	}
-	if _, ok := Fonts[st.Font]; !ok {
+	if !KnownFont(st.Font) {
 		return fmt.Errorf("invalid font %q", st.Font)
 	}
 	if _, ok := textSizes[st.Size]; !ok {

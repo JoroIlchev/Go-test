@@ -535,7 +535,7 @@ func (w *Worker) render(ctx context.Context, m *store.Media) error {
 		}
 	}
 	if sh.HasText() {
-		font, err := FindFont(Fonts[sh.Text.Font])
+		font, err := FontPath(sh.Text.Font)
 		if err != nil {
 			return err
 		}
@@ -581,7 +581,7 @@ func (w *Worker) renderBoard(ctx context.Context, m *store.Media) error {
 			return err
 		}
 	}
-	font, err := FindFont(Fonts[b.Font])
+	font, err := FontPath(b.Font)
 	if err != nil {
 		return err
 	}

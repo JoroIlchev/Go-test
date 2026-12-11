@@ -513,8 +513,8 @@ func (s *Server) renderSlideshow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if sh.HasText() {
-		if _, err := media.FindFont(media.Fonts[sh.Text.Font]); err != nil {
-			writeErr(w, http.StatusBadRequest, "font not available on the server")
+		if msg := s.fontFor(r.Context(), node, sh.Text.Font); msg != "" {
+			writeErr(w, http.StatusBadRequest, msg)
 			return
 		}
 	}

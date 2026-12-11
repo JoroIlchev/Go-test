@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"marquee/internal/auth"
-	"marquee/internal/media"
 	"marquee/internal/store"
 )
 
@@ -123,8 +122,8 @@ func (s *Server) setNodeBrand(w http.ResponseWriter, r *http.Request) {
 			colors = append(colors, c)
 		}
 		b.Colors = colors
-		if _, ok := media.Fonts[b.Font]; b.Font != "" && !ok {
-			writeErr(w, http.StatusBadRequest, "invalid font")
+		if msg := s.fontFor(r.Context(), n, b.Font); b.Font != "" && msg != "" {
+			writeErr(w, http.StatusBadRequest, msg)
 			return
 		}
 		if b.LogoID != 0 {
