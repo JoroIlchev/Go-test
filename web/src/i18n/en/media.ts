@@ -66,6 +66,8 @@ export const media: Record<string, string> = {
   "Обработен": "Processed",
   "Конвертирай за Android": "Convert for Android",
   "Преименувай": "Rename",
+  "Спри и изтрий": "Stop and delete",
+  "Спира качването на този файл": "Stops uploading this file",
   "Изтрий": "Delete",
   "Изтегли": "Download",
   "Затвори": "Close",

@@ -146,15 +146,23 @@ type MediaProbe struct {
 	HasThumb   bool
 }
 
+// MarkMediaReady stores what processing found; ErrNotFound if the item was
+// deleted meanwhile.
 func (s *Store) MarkMediaReady(ctx context.Context, id int64, p MediaProbe) error {
-	_, err := s.db.ExecContext(ctx,
+	res, err := s.db.ExecContext(ctx,
 		`UPDATE media SET status = 'ready', error = '', sha256 = ?, ext = COALESCE(NULLIF(?, ''), ext), size = ?, width = ?, height = ?,
 		 duration_ms = ?, video_codec = ?, audio_codec = ?, fps = ?, bitrate = ?, warnings = ?, has_thumb = ?
 		 WHERE id = ?`,
 		p.SHA256, p.Ext, p.Size, p.Width, p.Height, p.DurationMS, p.VideoCodec, p.AudioCodec, p.FPS, p.Bitrate,
 		p.Warnings, p.HasThumb, id)
+	if err != nil {
+		return err
+	}
 	s.notify()
-	return err
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // MediaWithRecipe returns the items of kind whose recipe matches the LIKE pattern.

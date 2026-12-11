@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { api, errorText, importCampaign, type CampaignState, type CampaignSummary, type TreeNode, type User } from "./api";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { api, Canceled, errorText, importCampaign, type CampaignState, type CampaignSummary, type TreeNode, type User } from "./api";
 import { can, type TreeIndex } from "./model";
 import type { Selection } from "./App";
 import { t } from "./i18n";
@@ -25,17 +25,20 @@ export function CampaignList({ me, idx, node, onSelect }: {
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [importing, setImporting] = useState<number | null>(null);
+  const cancelImport = useRef<AbortController | null>(null);
   const canCreate = can(me, node, idx, "create");
 
   async function importFile(file: File) {
     setError("");
     setImporting(0);
+    cancelImport.current = new AbortController();
     try {
-      const c = await importCampaign(node.id, file, setImporting);
+      const c = await importCampaign(node.id, file, setImporting, cancelImport.current.signal);
       onSelect({ type: "campaign", id: c.id });
     } catch (err) {
-      setError(errorText(err));
+      if (!(err instanceof Canceled)) setError(errorText(err));
     } finally {
+      cancelImport.current = null;
       setImporting(null);
     }
   }
@@ -71,6 +74,7 @@ export function CampaignList({ me, idx, node, onSelect }: {
             <input type="file" accept=".zip" hidden disabled={importing !== null}
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importFile(f); }} />
           </label>
+          {importing !== null && <button type="button" className="ghost danger" onClick={() => cancelImport.current?.abort()}>{t("Отказ")}</button>}
         </form>
       )}
       {error && <div className="error">{error}</div>}

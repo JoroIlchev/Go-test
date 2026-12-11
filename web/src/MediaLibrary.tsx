@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
-import { api, errorText, uploadFile, type Media, type NodePrep, type Prep, type TreeNode, type User } from "./api";
+import { api, Canceled, errorText, uploadFile, type Media, type NodePrep, type Prep, type TreeNode, type User } from "./api";
 import { can, formatBytes, formatDuration, type TreeIndex } from "./model";
 import { PrepFields, prepSummary } from "./PrepFields";
 import { SlideshowDialog } from "./SlideshowDialog";
@@ -20,6 +20,7 @@ interface Upload {
   progress: number;
   error?: string;
   done?: boolean;
+  cancel: AbortController;
 }
 
 // A ZIP is unpacked on the hub: Canva and other design tools download multi-page designs as one.
@@ -87,17 +88,18 @@ export function MediaLibrary({ me, idx, node }: Props) {
   }, [busy, load]);
 
   async function uploadAll(files: File[]) {
-    const queued = files.map((f) => ({ key: ++keyRef.current, name: f.name, size: f.size, progress: 0 }));
+    const queued = files.map((f) => ({ key: ++keyRef.current, name: f.name, size: f.size, progress: 0, cancel: new AbortController() }));
     setUploads((u) => [...queued, ...u]);
     const patch = (key: number, p: Partial<Upload>) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, ...p } : x)));
     // One at a time: steady progress and no saturating a shop's upload link.
     for (let i = 0; i < files.length; i++) {
-      const { key } = queued[i];
+      const { key, cancel } = queued[i];
       try {
-        const res = await uploadFile(node.id, files[i], (progress) => patch(key, { progress }));
+        const res = await uploadFile(node.id, files[i], (progress) => patch(key, { progress }), undefined, cancel.signal);
         if (res.error) patch(key, { error: errorText(new Error(res.error)), done: true });
         else patch(key, { progress: 1, done: true });
       } catch (e) {
+        if (e instanceof Canceled) continue; // its row is already gone; nothing reached the library
         patch(key, { error: errorText(e), done: true });
       }
       await load();
@@ -177,6 +179,10 @@ export function MediaLibrary({ me, idx, node }: Props) {
                 <span className="bar"><span style={{ width: `${Math.round(u.progress * 100)}%` }} /></span>
               )}
               {u.done && !u.error && <span className="ok small">✓</span>}
+              {!u.done && (
+                <button className="link small danger" title={t("Спира качването на този файл")}
+                  onClick={() => { u.cancel.abort(); setUploads((all) => all.filter((x) => x.key !== u.key)); }}>{t("Отказ")}</button>
+              )}
             </li>
           ))}
         </ul>
@@ -282,7 +288,7 @@ function MediaCard({ m, inherited, onPreview, onRename, onDelete, onConvert, onE
           {m.convertible && <button className="primary small-btn" onClick={onConvert}>{t("Конвертирай за Android")}</button>}
           {m.is_board && m.can_edit && m.status === "ready" && onEditBoard && <button className="link small" onClick={onEditBoard}>{t("Редактирай таблото")}</button>}
           {m.can_edit && <button className="link small" onClick={onRename}>{t("Преименувай")}</button>}
-          {m.can_edit && <button className="link small danger" onClick={onDelete}>{t("Изтрий")}</button>}
+          {m.can_edit && <button className="link small danger" onClick={onDelete}>{m.status === "processing" ? t("Спри и изтрий") : t("Изтрий")}</button>}
         </div>
       </div>
     </div>

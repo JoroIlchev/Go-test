@@ -309,6 +309,12 @@ func (s *Server) deleteMedia(w http.ResponseWriter, r *http.Request) {
 		s.storeErr(w, store.ErrInUse)
 		return
 	}
+	// Deleting a file still being processed cancels that: ffmpeg stops and
+	// lets go of it first.
+	if m.Status == "processing" && !s.worker.Stop(m.ID) {
+		writeErr(w, http.StatusConflict, "still processing, try again in a minute")
+		return
+	}
 	orphan, err := s.store.DeleteMedia(r.Context(), m)
 	if err != nil {
 		s.fail(w, err)

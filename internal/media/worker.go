@@ -34,6 +34,11 @@ type Worker struct {
 	loc     *time.Location // for countdown boards; nil = the machine's zone
 	web     *http.Client   // reads boards' tables and forecasts
 	boardMu sync.Mutex     // one board recipe change at a time
+
+	curMu sync.Mutex // the item being processed, to stop it when deleted
+	cur   int64
+	stop  context.CancelFunc
+	done  chan struct{}
 }
 
 func NewWorker(st *store.Store, storage *Storage, tools Tools, log *slog.Logger) *Worker {
@@ -68,11 +73,44 @@ func (w *Worker) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case id := <-w.queue:
-			if err := w.process(ctx, id); err != nil && !errors.Is(err, context.Canceled) {
+			item, stop := context.WithCancel(ctx)
+			done := make(chan struct{})
+			w.curMu.Lock()
+			w.cur, w.stop, w.done = id, stop, done
+			w.curMu.Unlock()
+			err := w.process(item, id)
+			// A stopped item was deleted: nothing to mark, whatever ffmpeg said.
+			if err != nil && item.Err() == nil && !errors.Is(err, context.Canceled) {
 				w.log.Error("Файлът не можа да се обработи", "файл", id, "грешка", err)
 				w.store.MarkMediaFailed(context.Background(), id, err.Error())
 			}
+			w.curMu.Lock()
+			w.cur, w.stop, w.done = 0, nil, nil
+			w.curMu.Unlock()
+			stop()
+			close(done)
 		}
+	}
+}
+
+// Stop ends the processing of item id, if it is under way, and waits until
+// its ffmpeg has let go of the files; the item is about to be deleted. False
+// if it is still at work after a while: deleting it then is not safe, as its
+// id goes to the next upload and the old work would land on that.
+func (w *Worker) Stop(id int64) bool {
+	w.curMu.Lock()
+	if w.cur != id || w.stop == nil {
+		w.curMu.Unlock()
+		return true
+	}
+	stop, done := w.stop, w.done
+	w.curMu.Unlock()
+	stop()
+	select {
+	case <-done:
+		return true
+	case <-time.After(30 * time.Second):
+		return false
 	}
 }
 
@@ -252,7 +290,13 @@ func (w *Worker) inspectWith(ctx context.Context, m *store.Media, notes ...Warni
 	warnings = append(append([]Warning{}, notes...), warnings...)
 	js, _ := json.Marshal(warnings)
 	p.Warnings = string(js)
-	return w.store.MarkMediaReady(ctx, m.ID, p)
+	err := w.store.MarkMediaReady(ctx, m.ID, p)
+	if errors.Is(err, store.ErrNotFound) {
+		// Deleted while it was being made: its new file serves nothing.
+		w.dropUnused(context.Background(), m)
+		return nil
+	}
+	return err
 }
 
 // thumb creates the thumbnail unless an identical blob already has one.

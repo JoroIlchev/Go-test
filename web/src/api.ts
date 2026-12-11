@@ -404,10 +404,26 @@ export interface UploadResult {
   error?: string;
 }
 
+/** What an upload rejects with when the user cancels it. */
+export class Canceled extends Error {}
+
+/** Aborts xhr when signal fires, rejecting with Canceled. */
+function cancelOn(xhr: XMLHttpRequest, signal: AbortSignal | undefined, reject: (e: Error) => void) {
+  if (!signal) return;
+  if (signal.aborted) {
+    reject(new Canceled());
+    return;
+  }
+  signal.addEventListener("abort", () => xhr.abort(), { once: true });
+  xhr.onabort = () => reject(new Canceled());
+}
+
 /** Uploads one file with progress; XHR because fetch has no upload progress. */
-export function uploadFile(nodeId: number, file: File, onProgress: (fraction: number) => void, prep?: Prep): Promise<UploadResult> {
+export function uploadFile(nodeId: number, file: File, onProgress: (fraction: number) => void, prep?: Prep, signal?: AbortSignal): Promise<UploadResult> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    cancelOn(xhr, signal, reject);
+    if (signal?.aborted) return;
     xhr.open("POST", `/api/media?node_id=${nodeId}`);
     xhr.setRequestHeader("X-Marquee", "1");
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
@@ -435,9 +451,11 @@ export function uploadFile(nodeId: number, file: File, onProgress: (fraction: nu
 }
 
 /** Creates a draft campaign in nodeId from a file made by "Изтегли кампанията". */
-export function importCampaign(nodeId: number, file: File, onProgress: (fraction: number) => void): Promise<{ id: number }> {
+export function importCampaign(nodeId: number, file: File, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<{ id: number }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
+    cancelOn(xhr, signal, reject);
+    if (signal?.aborted) return;
     xhr.open("POST", `/api/campaigns/import?node_id=${nodeId}`);
     xhr.setRequestHeader("X-Marquee", "1");
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
@@ -497,6 +515,7 @@ const messages: Record<string, string> = {
   "not empty: remove children and devices first": "Не е празно: първо премахнете подзвената и устройствата",
   "password must be at least 10 characters": "Паролата трябва да е поне 10 символа",
   "no pending device with this code": "Няма чакащо устройство с този код",
+  "still processing, try again in a minute": "Файлът още се обработва. Опитайте пак след минута.",
   "too many wrong codes, try again later": "Твърде много грешни кодове. Опитайте след 15 минути.",
   "devices can only be placed on a site": "Устройство се добавя само към обект",
   "unsupported file type": "Неподдържан тип файл",
