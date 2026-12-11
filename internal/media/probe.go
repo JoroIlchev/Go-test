@@ -3,6 +3,7 @@ package media
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -102,6 +103,15 @@ func (t Tools) Probe(ctx context.Context, path string) (*ProbeResult, error) {
 	out, err := command(ctx, t.FFprobe, "-v", "error", "-print_format", "json",
 		"-show_format", "-show_streams", path).Output()
 	if err != nil {
+		// Output keeps stderr on the ExitError; without it the log says only "exit status 1".
+		var ee *exec.ExitError
+		if errors.As(err, &ee) && len(ee.Stderr) > 0 {
+			msg := strings.TrimSpace(string(ee.Stderr))
+			if len(msg) > 500 {
+				msg = msg[len(msg)-500:]
+			}
+			return nil, fmt.Errorf("ffprobe: %w: %s", err, msg)
+		}
 		return nil, fmt.Errorf("ffprobe: %w", err)
 	}
 	var p ffprobeOut
