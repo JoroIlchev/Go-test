@@ -6,6 +6,7 @@ import { UsersSection } from "./UsersSection";
 import { TagsCard } from "./SiteTags";
 import { MediaLibrary } from "./MediaLibrary";
 import { CampaignList } from "./CampaignList";
+import { CalendarView } from "./Calendar";
 import { PollCard } from "./PollCard";
 import { BrandCard } from "./BrandCard";
 import { EmergencyCard } from "./EmergencyCard";
@@ -35,7 +36,7 @@ export function NodePanel({ me, idx, node, serverTime, onChange, onSelect }: Pro
   const devices = idx.devicesUnder(node);
   const content = useNodeContent(node.id, serverTime);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"overview" | "campaigns" | "media">(node.house ? "campaigns" : "overview");
+  const [tab, setTab] = useState<"overview" | "campaigns" | "calendar" | "media">(node.house ? "campaigns" : "overview");
   const [moving, setMoving] = useState(false);
   // Moving takes it from its parent and adds it elsewhere: both need an admin.
   const canMove = !node.house && node.kind !== "client" && grows && parent !== undefined && isAdminOf(me, parent, idx);
@@ -98,10 +99,12 @@ export function NodePanel({ me, idx, node, serverTime, onChange, onSelect }: Pro
       <div className="tabs">
         <button className={tab === "overview" ? "on" : ""} onClick={() => setTab("overview")}>{t("Общ преглед")}</button>
         <button className={tab === "campaigns" ? "on" : ""} onClick={() => setTab("campaigns")}>{t("Кампании")}</button>
+        <button className={tab === "calendar" ? "on" : ""} onClick={() => setTab("calendar")}>{t("Календар")}</button>
         <button className={tab === "media" ? "on" : ""} onClick={() => setTab("media")}>{t("Медия")}</button>
       </div>
 
       {tab === "campaigns" && <CampaignList me={me} idx={idx} node={node} onSelect={onSelect} />}
+      {tab === "calendar" && <CalendarView nodeId={node.id} onSelect={onSelect} />}
       {tab === "media" && <MediaLibrary me={me} idx={idx} node={node} />}
       {tab === "overview" && <>
       {node.kind !== "site" && (

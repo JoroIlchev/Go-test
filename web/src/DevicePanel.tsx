@@ -5,6 +5,7 @@ import type { Selection } from "./App";
 import { Breadcrumb } from "./NodePanel";
 import { DeviceContentCard, useNodeContent } from "./DeviceContent";
 import { DeviceTagsCard } from "./SiteTags";
+import { CalendarView } from "./Calendar";
 import { locale, t } from "./i18n";
 
 interface Props {
@@ -49,6 +50,7 @@ export function DevicePanel({ me, idx, device: d, serverTime, playerApp, onChang
       </div>
 
       {d.status === "active" && <DeviceContentCard c={content?.get(d.id)} serverTime={serverTime} onSelect={onSelect} />}
+      {d.status === "active" && d.node_id !== null && <CalendarView nodeId={d.node_id} deviceId={d.id} onSelect={onSelect} />}
 
       {d.info && <Hardware info={d.info} chosen={d.storage ?? ""} playerApp={playerApp} staff={isStaff(me)} />}
 

@@ -47,12 +47,7 @@ func Live(ctx context.Context, st *store.Store, loc *time.Location, site *store.
 		if c == nil {
 			continue
 		}
-		// A client's campaign plays only under its own node: a version
-		// published before its targets moved elsewhere in the tree stays put.
-		if c.ClientID == site.ClientID && !onPath[c.NodeID] {
-			continue
-		}
-		if !aimed(spec, c.NodeID, onPath, site, device) {
+		if !playsOn(c.ClientID, c.NodeID, spec, onPath, site, device) {
 			continue
 		}
 		rule, err := spec.Rule(loc)
@@ -76,6 +71,21 @@ func Live(ctx context.Context, st *store.Store, loc *time.Location, site *store.
 		return nil, nil, nil, err
 	}
 	return playables, media, labelOf, nil
+}
+
+// PlaysOn tells whether a campaign of client, owned by the node owner, plays
+// on the screen d at site, as Live decides it for the screen's player.
+func PlaysOn(client, owner int64, spec Spec, site *store.Node, d *store.Device) bool {
+	return playsOn(client, owner, spec, pathOf(site), site, d)
+}
+
+func playsOn(client, owner int64, spec Spec, onPath map[int64]bool, site *store.Node, d *store.Device) bool {
+	// A client's campaign plays only under its own node: a version
+	// published before its targets moved elsewhere in the tree stays put.
+	if client == site.ClientID && !onPath[owner] {
+		return false
+	}
+	return aimed(spec, owner, onPath, site, d)
 }
 
 // Aimed tells whether a campaign of the node owner with spec reaches the

@@ -230,6 +230,24 @@ label.chip { flex-direction: row; cursor: pointer; white-space: nowrap; }
 .tree .label .count { margin-left: 6px; }
 .usage { margin: 4px 0 0; padding-left: 16px; }
 .file-link { cursor: pointer; color: var(--accent); }
+.calendar-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.calendar-bar h3 { margin: 0; }
+.calendar-scroll { overflow-x: auto; }
+.calendar-table { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 13px; table-layout: fixed; }
+.calendar-table th, .calendar-table td { border-bottom: 1px solid var(--border); padding: 4px 3px; text-align: center; vertical-align: middle; }
+.calendar-table th { font-weight: 600; color: var(--muted); }
+.calendar-table .calendar-name { text-align: left; width: 190px; padding-right: 10px; overflow-wrap: anywhere; }
+.calendar-table .chip { margin-left: 6px; }
+.calendar-table .today { background: var(--accent-soft); }
+.calendar-table th.weekend { color: var(--text); }
+.calendar-bar-cell { height: 22px; border-radius: 4px; background: var(--accent); color: #fff; font-size: 10px; line-height: 22px;
+  overflow: hidden; white-space: nowrap; }
+.calendar-bar-cell.part { opacity: 0.75; }
+.calendar-bar-cell.prio-high { background: #c2410c; }
+.calendar-bar-cell.prio-emergency { background: var(--danger); }
+.calendar-bar-cell.prio-fallback { background: var(--muted); }
+.chip.prio-high { background: #ffedd5; color: #9a3412; }
+.chip.prio-emergency { background: #fee2e2; color: var(--danger); }
 .shape-picker { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-bottom: 10px; }
 .check.off { opacity: 0.5; }
 .tag { display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: 99px; border: 0; }
