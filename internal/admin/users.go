@@ -172,7 +172,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 		s.storeErr(w, err)
 		return
 	}
-	s.audit(r, "user.update", 0, target.Email)
+	s.audit(r, "user.update", target.ClientID.Int64, target.Email)
 	updated, err := s.store.User(r.Context(), id)
 	if err != nil {
 		s.fail(w, err)

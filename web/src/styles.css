@@ -230,6 +230,8 @@ label.chip { flex-direction: row; cursor: pointer; white-space: nowrap; }
 .tree .label .count { margin-left: 6px; }
 .usage { margin: 4px 0 0; padding-left: 16px; }
 .file-link { cursor: pointer; color: var(--accent); }
+.journal td { vertical-align: top; }
+.nowrap { white-space: nowrap; }
 .calendar-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .calendar-bar h3 { margin: 0; }
 .calendar-scroll { overflow-x: auto; }

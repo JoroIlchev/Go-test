@@ -199,4 +199,10 @@ export const admin: Record<string, string> = {
   "Пакетът се задава на клиент": "A plan is set on a client",
   "Невалиден брой обекти": "Invalid number of sites",
   "Пакетът ви е до {n} обекта. За още се обърнете към оператора на системата.": "Your plan allows up to {n} sites. Ask the system operator for more.",
+  "Журнал": "Journal",
+  "Скрий": "Hide",
+  "Покажи": "Show",
+  "Кой какво е публикувал, спрял, изтрил или променил тук и под това звено.": "Who published, stopped, deleted or changed what here and below this unit.",
+  "Още няма записи.": "No entries yet.",
+  "По-стари": "Older",
 };

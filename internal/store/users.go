@@ -385,6 +385,46 @@ func (s *Store) Audit(ctx context.Context, userID int64, action string, nodeID i
 	s.notify()
 }
 
+// AuditEntry is one recorded action: who did what where, and when.
+type AuditEntry struct {
+	ID       int64  `json:"id"`
+	At       string `json:"at"`
+	UserName string `json:"user_name"`
+	Email    string `json:"email"`
+	// Staff: done by the hub operator's people, not the client's.
+	Staff    bool   `json:"staff"`
+	Action   string `json:"action"`
+	NodeID   int64  `json:"node_id"`
+	NodeName string `json:"node_name"`
+	Details  string `json:"details"`
+}
+
+// AuditUnder returns the actions recorded on n and the nodes below it,
+// newest first: limit of them, older than the entry before when it is set.
+func (s *Store) AuditUnder(ctx context.Context, n *Node, before int64, limit int) ([]AuditEntry, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT a.id, a.at, COALESCE(u.name, ''), COALESCE(u.email, ''), COALESCE(u.client_id IS NULL, 1),
+		        a.action, a.node_id, COALESCE(nd.name, ''), a.details
+		 FROM audit_log a
+		 LEFT JOIN users u ON u.id = a.user_id
+		 JOIN nodes nd ON nd.id = a.node_id
+		 WHERE nd.path LIKE ? AND (? = 0 OR a.id < ?)
+		 ORDER BY a.id DESC LIMIT ?`, n.Path+"%", before, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []AuditEntry{}
+	for rows.Next() {
+		var e AuditEntry
+		if err := rows.Scan(&e.ID, &e.At, &e.UserName, &e.Email, &e.Staff, &e.Action, &e.NodeID, &e.NodeName, &e.Details); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
 // SetUserLang stores the admin language the user picked.
 func (s *Store) SetUserLang(ctx context.Context, id int64, lang string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE users SET lang = ? WHERE id = ?`, lang, id)

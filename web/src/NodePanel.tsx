@@ -7,6 +7,7 @@ import { TagsCard } from "./SiteTags";
 import { MediaLibrary } from "./MediaLibrary";
 import { CampaignList } from "./CampaignList";
 import { CalendarView } from "./Calendar";
+import { JournalCard } from "./Journal";
 import { PollCard } from "./PollCard";
 import { BrandCard } from "./BrandCard";
 import { EmergencyCard } from "./EmergencyCard";
@@ -142,6 +143,7 @@ export function NodePanel({ me, idx, node, serverTime, onChange, onSelect }: Pro
       <BrandCard node={node} />
 
       {admin && <UsersSection me={me} idx={idx} node={node} />}
+      {admin && <JournalCard nodeId={node.id} />}
       </>}
     </section>
   );

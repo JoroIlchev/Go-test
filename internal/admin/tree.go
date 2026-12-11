@@ -570,7 +570,8 @@ func (s *Server) deleteNode(w http.ResponseWriter, r *http.Request) {
 		s.storeErr(w, err)
 		return
 	}
-	s.audit(r, "node.delete", id, n.Kind+" "+n.Name)
+	// On the node above, which outlives it and shows it in its journal.
+	s.audit(r, "node.delete", n.ParentID.Int64, n.Kind+" "+n.Name)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -747,7 +748,8 @@ func (s *Server) updateDevice(w http.ResponseWriter, r *http.Request) {
 		s.storeErr(w, err)
 		return
 	}
-	s.audit(r, "device.update", 0, "device "+strconv.FormatInt(id, 10))
+	// Where the screen is now, so the client's journal shows it.
+	s.audit(r, "device.update", d.NodeID.Int64, d.Name)
 	writeJSON(w, http.StatusOK, toDeviceDTO(d, u, s.hubURL(r.Context())))
 }
 

@@ -122,6 +122,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) *Server {
 	s.mux.Handle("DELETE /api/nodes/{id}", s.authed(s.deleteNode))
 	s.mux.Handle("POST /api/nodes/{id}/move", s.authed(s.moveNode))
 	s.mux.Handle("GET /api/nodes/{id}/calendar", s.authed(s.nodeCalendar))
+	s.mux.Handle("GET /api/nodes/{id}/journal", s.authed(s.nodeJournal))
 	s.mux.Handle("PUT /api/nodes/{id}/plan", s.authed(s.setPlan))
 	s.mux.Handle("PUT /api/nodes/{id}/tags", s.authed(s.setNodeTags))
 
