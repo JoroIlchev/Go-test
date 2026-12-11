@@ -574,6 +574,7 @@ const messages: Record<string, string> = {
   "end must be after start": "Краят трябва да е след началото",
   "the client's units and sites are set up by the hub operator": "Направленията и обектите ги добавя операторът на системата",
   "a plan is set on a client": "Пакетът се задава на клиент",
+  "an emergency message runs for up to a week": "Спешното съобщение може да върви най-много седмица",
   "this file cannot be replaced": "Този файл не може да се замени",
   "a new version is one file of the same kind: a video for a video, a picture for a picture": "Новата версия е един файл от същия вид: видео за видео, снимка за снимка",
   "no such file here": "Файлът не е в това звено",

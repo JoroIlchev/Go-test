@@ -25,6 +25,8 @@ func init() {
 		"Преместен файл":                      "File moved",
 		"Махнато чакащо устройство":           "Waiting device taken off the list",
 		"Оператор":                            "Operator",
+		"автоматично":                         "automatically",
+		"Изтече спешно съобщение":             "Emergency message ran out",
 		"чака одобрение":                      "waiting for approval",
 		"Преименувано звено":                  "Node renamed",
 		"Изтрито звено":                       "Node deleted",

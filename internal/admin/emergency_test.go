@@ -3,6 +3,7 @@ package admin_test
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"marquee/internal/campaign"
 	"marquee/internal/media"
@@ -73,5 +74,51 @@ func TestEmergencyMessage(t *testing.T) {
 		if m.Name == "🚨 Затворено днес" {
 			t.Fatal("the message picture stays in the library")
 		}
+	}
+}
+
+// A message given a time comes off by itself: the screens get its end with
+// it, and once it has passed the hub removes it and records that it ran out.
+func TestEmergencyRunsOut(t *testing.T) {
+	if media.FindTools("").FFmpeg == "" {
+		t.Skip("ffmpeg not available")
+	}
+	if _, err := media.FindFont(media.Fonts["arial"]); err != nil {
+		t.Skip(err)
+	}
+	t.Parallel()
+	e := newEnv(t)
+	root := e.login("root@hub")
+	gym := root.mustNode(nil, "client", "Gym")
+	type list struct {
+		Active []struct {
+			Title  string
+			EndsAt string `json:"ends_at"`
+		}
+	}
+	var l list
+	if code, _ := root.do("POST", "/api/nodes/"+itoa(gym)+"/emergency", map[string]any{"title": "X", "theme": "red", "minutes": 8 * 24 * 60}, nil); code != http.StatusBadRequest {
+		t.Fatalf("over a week: %d", code)
+	}
+	start := time.Now()
+	root.mustDo("POST", "/api/nodes/"+itoa(gym)+"/emergency", map[string]any{"title": "Back soon", "theme": "red", "minutes": 1}, http.StatusOK, &l)
+	ends, err := time.Parse(time.RFC3339, l.Active[0].EndsAt)
+	if len(l.Active) != 1 || err != nil || ends.Before(start.Add(time.Minute-time.Second)) || ends.After(start.Add(2*time.Minute)) {
+		t.Fatalf("ends: %+v (%v)", l, err)
+	}
+	time.Sleep(time.Until(ends) + time.Second)
+	root.mustDo("GET", "/api/nodes/"+itoa(gym)+"/emergency", nil, http.StatusOK, &l)
+	if len(l.Active) != 0 {
+		t.Fatalf("still on after its time: %+v", l)
+	}
+	for _, m := range root.mediaList(gym) {
+		if m.Name == "🚨 Back soon" {
+			t.Fatal("the picture of a message that ran out stays")
+		}
+	}
+	var j struct{ Entries []struct{ What, Who string } }
+	root.mustDo("GET", "/api/nodes/"+itoa(gym)+"/journal", nil, http.StatusOK, &j)
+	if len(j.Entries) == 0 || j.Entries[0].What != "Изтече спешно съобщение" || j.Entries[0].Who != "автоматично" {
+		t.Fatalf("the journal: %+v", j.Entries)
 	}
 }

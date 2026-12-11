@@ -375,13 +375,16 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
 }
 
 func (s *Store) Audit(ctx context.Context, userID int64, action string, nodeID int64, details string) {
-	var node any
+	var node, user any
 	if nodeID != 0 {
 		node = nodeID
 	}
+	if userID != 0 { // 0: the hub itself, e.g. a message whose time ran out
+		user = userID
+	}
 	s.db.ExecContext(ctx,
 		`INSERT INTO audit_log (user_id, action, node_id, details) VALUES (?, ?, ?, ?)`,
-		userID, action, node, details)
+		user, action, node, details)
 	s.notify()
 }
 
@@ -403,7 +406,7 @@ type AuditEntry struct {
 // newest first: limit of them, older than the entry before when it is set.
 func (s *Store) AuditUnder(ctx context.Context, n *Node, before int64, limit int) ([]AuditEntry, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT a.id, a.at, COALESCE(u.name, ''), COALESCE(u.email, ''), COALESCE(u.client_id IS NULL, 1),
+		`SELECT a.id, a.at, COALESCE(u.name, ''), COALESCE(u.email, ''), COALESCE(u.client_id IS NULL, 0),
 		        a.action, a.node_id, COALESCE(nd.name, ''), a.details
 		 FROM audit_log a
 		 LEFT JOIN users u ON u.id = a.user_id

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"marquee/internal/auth"
@@ -15,8 +16,13 @@ import (
 
 // An emergency message ("Closed today", "Back in 10 minutes") goes on every
 // screen under a node at once and covers everything, own ads included, until
-// it is stopped. Behind the button it is a board and a campaign marked
-// Emergency; stopping it removes both, so they do not pile up in the lists.
+// it is stopped or, when it was given a time, until that time is up: the
+// screens take it off by themselves then, network or not. Behind the button
+// it is a board and a campaign marked Emergency; stopping it removes both, so
+// they do not pile up in the lists, and so does the hub once it has run out.
+
+// Longest an emergency message may be set to run, in minutes: a week.
+const maxEmergencyMinutes = 7 * 24 * 60
 
 const emergencyItemS = 60
 
@@ -34,6 +40,8 @@ type emergencyDTO struct {
 	StartedAt  string `json:"started_at"`
 	MediaID    int64  `json:"media_id"`
 	CanStop    bool   `json:"can_stop"`
+	// When it comes off the screens by itself; absent: when stopped.
+	EndsAt string `json:"ends_at,omitempty"`
 }
 
 // canAlert reports whether u may put an emergency message on n's screens:
@@ -72,10 +80,22 @@ func (s *Server) emergencies(ctx context.Context, u *store.User, n *store.Node, 
 		if !covers || owner == nil {
 			continue
 		}
+		rule, err := spec.Rule(s.loc)
+		if err == nil && !rule.End.IsZero() && !rule.End.After(time.Now()) {
+			// Its time is up: the screens dropped it already; so does the hub.
+			if err := s.removeEmergency(ctx, c, spec); err != nil {
+				return nil, err
+			}
+			s.store.Audit(ctx, 0, "emergency.expire", owner.ID, strings.TrimPrefix(c.Name, "🚨 "))
+			continue
+		}
 		d := emergencyDTO{CampaignID: c.ID, Title: strings.TrimPrefix(c.Name, "🚨 "), NodeID: owner.ID, NodeName: owner.Name,
 			StartedAt: v.CreatedAt, CanStop: canAlert(u, owner)}
 		if len(spec.Items) > 0 {
 			d.MediaID = spec.Items[0].MediaID
+		}
+		if err == nil && !rule.End.IsZero() {
+			d.EndsAt = rule.End.Format(time.RFC3339)
 		}
 		out = append(out, d)
 	}
@@ -118,8 +138,14 @@ func (s *Server) startEmergency(w http.ResponseWriter, r *http.Request) {
 		Title string `json:"title"`
 		Text  string `json:"text"`
 		Theme string `json:"theme"`
+		// How long it shows; 0: until stopped.
+		Minutes int `json:"minutes"`
 	}
 	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Minutes < 0 || in.Minutes > maxEmergencyMinutes {
+		writeErr(w, http.StatusBadRequest, "an emergency message runs for up to a week")
 		return
 	}
 	title := strings.TrimSpace(in.Title)
@@ -158,6 +184,14 @@ func (s *Server) startEmergency(w http.ResponseWriter, r *http.Request) {
 	}
 	spec := campaign.Spec{Items: []campaign.Item{{MediaID: m.ID, DurationS: emergencyItemS}}, Fit: "meet",
 		Targets: []int64{n.ID}, Days: []int{}, Emergency: true}
+	if in.Minutes > 0 {
+		// To the minute, as schedules go, and not a moment short.
+		end := time.Now().In(s.loc).Add(time.Duration(in.Minutes) * time.Minute)
+		if end.Truncate(time.Minute).Before(end) {
+			end = end.Truncate(time.Minute).Add(time.Minute)
+		}
+		spec.End = end.Format("2006-01-02T15:04")
+	}
 	c, err := s.store.CreateCampaign(r.Context(), n, name, spec.JSON(), u.ID)
 	if err == nil {
 		_, err = s.store.CreateVersion(r.Context(), c.ID, spec.JSON(), spec.MediaIDs(), "approved", u.ID)
@@ -202,22 +236,30 @@ func (s *Server) stopEmergency(w http.ResponseWriter, r *http.Request) {
 		forbidden(w)
 		return
 	}
-	if err := s.store.DeleteCampaign(r.Context(), c.ID); err != nil {
+	if err := s.removeEmergency(r.Context(), c, spec); err != nil {
 		s.fail(w, err)
 		return
-	}
-	for _, id := range spec.MediaIDs() {
-		m, err := s.store.Media(r.Context(), id)
-		if err != nil {
-			continue
-		}
-		if inUse, err := s.store.MediaInUse(r.Context(), id); err == nil && !inUse {
-			if orphan, err := s.store.DeleteMedia(r.Context(), m); err == nil && orphan {
-				s.storage.Remove(m.SHA256, m.Ext)
-			}
-		}
 	}
 	s.audit(r, "emergency.stop", owner.ID, strings.TrimPrefix(c.Name, "🚨 "))
 	s.log.Info("Спряно спешно съобщение", "звено", owner.Name, "текст", strings.TrimPrefix(c.Name, "🚨 "), "от", u.Email)
 	s.listEmergencies(w, r)
+}
+
+// removeEmergency deletes the message's campaign and its board.
+func (s *Server) removeEmergency(ctx context.Context, c *store.Campaign, spec campaign.Spec) error {
+	if err := s.store.DeleteCampaign(ctx, c.ID); err != nil {
+		return err
+	}
+	for _, id := range spec.MediaIDs() {
+		m, err := s.store.Media(ctx, id)
+		if err != nil {
+			continue
+		}
+		if inUse, err := s.store.MediaInUse(ctx, id); err == nil && !inUse {
+			if orphan, err := s.store.DeleteMedia(ctx, m); err == nil && orphan {
+				s.storage.Remove(m.SHA256, m.Ext)
+			}
+		}
+	}
+	return nil
 }

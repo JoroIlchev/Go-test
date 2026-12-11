@@ -83,6 +83,7 @@ var actionLabels = map[string]string{
 	"media.board":        "Направено табло",
 	"emergency.start":    "Пуснато спешно съобщение",
 	"emergency.stop":     "Спряно спешно съобщение",
+	"emergency.expire":   "Изтече спешно съобщение",
 	"media.board_edit":   "Обновено табло",
 	"node.create":        "Създадено звено",
 	"node.rename":        "Преименувано звено",

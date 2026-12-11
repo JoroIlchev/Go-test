@@ -52,6 +52,9 @@ func (s *Server) nodeJournal(w http.ResponseWriter, r *http.Request) {
 		if je.Who == "" {
 			je.Who = e.Email
 		}
+		if je.Who == "" {
+			je.Who = i18n.In(u.Lang, "автоматично")
+		}
 		if e.Staff && !staff {
 			je.Who, je.Email = i18n.In(u.Lang, "Оператор"), ""
 		}
