@@ -63,6 +63,8 @@ export interface DeviceContent {
   /** Files the player has downloaded; absent from other players. */
   /** Bytes and the last failure's reason come from Marquee Player 0.17 and later. */
   files?: { ready: number; total: number; done_bytes?: number; total_bytes?: number; error?: DownloadError };
+  /** The media library's name of the file the player downloads now. */
+  downloading?: string;
 }
 
 export type Orientation = "" | "landscape" | "portrait" | "rotate90" | "rotate180" | "rotate270";

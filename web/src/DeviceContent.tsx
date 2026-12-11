@@ -54,7 +54,8 @@ export function ContentSummary({ c }: { c?: DeviceContent }) {
   if (downloading(c)) {
     const f = c.files!;
     const pct = f.total_bytes ? ` · ${Math.floor((100 * (f.done_bytes ?? 0)) / f.total_bytes)}%` : "";
-    return <span className={f.error ? "danger" : "muted"} title={f.error ? t(downloadErrors[f.error]) : undefined}>
+    const tip = [c.downloading && `„${c.downloading}“`, f.error && t(downloadErrors[f.error])].filter(Boolean).join(" · ");
+    return <span className={f.error ? "danger" : "muted"} title={tip || undefined}>
       {f.error && "⚠ "}{t("изтегля {ready} от {total} файла", { ready: f.ready, total: f.total })}{pct}</span>;
   }
   return <span className="ok">✓ {t("всичко е получено")}</span>;
@@ -88,6 +89,7 @@ export function DeviceContentCard({ c, serverTime, onSelect }: { c?: DeviceConte
         {c.files && <><dt>{t("Файлове")}</dt><dd className={downloading(c) ? "" : "ok"}>
           {t("{ready} от {total} изтеглени", { ready: c.files.ready, total: c.files.total })}
           {downloading(c) && bytesDone(c.files) && <> · {bytesDone(c.files)}</>}
+          {downloading(c) && c.downloading && <div className="muted small">{t("Сега тегли „{name}“", { name: c.downloading })}</div>}
           {downloading(c) && c.files.error && <div className="danger small">⚠ {t(downloadErrors[c.files.error])}</div>}</dd></>}
       </dl>
     </div>

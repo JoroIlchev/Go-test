@@ -28,6 +28,8 @@ type deviceContent struct {
 	ServedAt string `json:"served_at,omitempty"`
 	// What the player said it has downloaded; absent from other players.
 	Files *store.FileCount `json:"files,omitempty"`
+	// The name in the media library of the file it downloads now.
+	Downloading string `json:"downloading,omitempty"`
 }
 
 // nodeContent tells, for every screen under the node, which campaigns it is
@@ -86,6 +88,18 @@ func (s *Server) nodeContent(w http.ResponseWriter, r *http.Request) {
 		}
 		if i := d.ParsedInfo(); i != nil {
 			dc.Files = i.Files
+			if f := i.Files; f != nil && f.Current != "" && f.Ready < f.Total {
+				for _, m := range media {
+					if m.FileName() != f.Current {
+						continue
+					}
+					// The operator's own ads go by no name to the client.
+					if m.ClientID == site.ClientID || auth.Staff(u) {
+						dc.Downloading = m.Name
+					}
+					break
+				}
+			}
 		}
 		out = append(out, dc)
 	}

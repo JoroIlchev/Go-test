@@ -59,6 +59,7 @@ data class Manifest(
                         sha256 = it.optString("sha256"),
                         size = it.optLong("size"),
                         kind = it.optString("kind"),
+                        title = it.optString("title"),
                     )
                 },
                 app = o.optJSONObject("app")?.let {
@@ -100,4 +101,4 @@ data class Clock(val corner: String, val size: String, val date: Boolean)
  *  [percent] of its width or height; its pictures loop beside the playlist. */
 data class Zone(val side: String, val percent: Int, val items: List<Item>)
 
-data class MediaFile(val name: String, val url: String, val sha256: String, val size: Long, val kind: String)
+data class MediaFile(val name: String, val url: String, val sha256: String, val size: Long, val kind: String, val title: String = "")

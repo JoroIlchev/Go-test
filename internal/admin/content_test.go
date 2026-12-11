@@ -55,7 +55,8 @@ func TestDeviceContent(t *testing.T) {
 	root.mustDo("POST", "/api/devices/pair", map[string]any{"code": sync(hall, hw), "site_id": site, "name": "Hall"}, http.StatusOK, &b)
 
 	_, up := root.upload(gym, "ad.png", testPNG(320, 180))
-	id := root.waitReady(gym, up[0].Media.ID, 5*time.Second).ID
+	ready := root.waitReady(gym, up[0].Media.ID, 5*time.Second)
+	id := ready.ID
 	var c struct{ ID int64 }
 	root.do("POST", "/api/campaigns", map[string]any{"node_id": gym, "name": "Menu"}, &c)
 	spec := campaign.Spec{Items: []campaign.Item{{MediaID: id, DurationS: 5}}, Targets: []int64{site}}
@@ -73,8 +74,9 @@ func TestDeviceContent(t *testing.T) {
 			Name     string
 			Received bool
 		}
-		ServedAt string `json:"served_at"`
-		Files    *store.FileCount
+		ServedAt    string `json:"served_at"`
+		Files       *store.FileCount
+		Downloading string
 	}
 	var got []content
 	root.mustDo("GET", "/api/nodes/"+itoa(site)+"/content", nil, http.StatusOK, &got)
@@ -109,6 +111,16 @@ func TestDeviceContent(t *testing.T) {
 	}
 	if f := files(`{"ready":1,"total":2,"error":"<b>made up</b>"}`); f == nil || f.Error != "" {
 		t.Fatalf("an unknown reason: %+v", f)
+	}
+
+	// The file it says it downloads goes by its name in the library.
+	sync(door, `{"info":{"files":{"ready":0,"total":1,"current":"`+ready.SHA256+"."+ready.Ext+`"}},"version":"x"}`)
+	got = nil
+	root.mustDo("GET", "/api/nodes/"+itoa(site)+"/content", nil, http.StatusOK, &got)
+	for _, d := range got {
+		if d.DeviceID == a.ID && d.Downloading != "ad" {
+			t.Fatalf("downloading: %+v", d)
+		}
 	}
 
 	// The client's people see it too; others do not.

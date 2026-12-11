@@ -50,6 +50,8 @@ type FileCount struct {
 	TotalBytes int64 `json:"total_bytes,omitempty"`
 	// Why the last download failed: one of DownloadErrors, "" while all is well.
 	Error string `json:"error,omitempty"`
+	// The file being downloaded, as the manifest names it (sha256.ext).
+	Current string `json:"current,omitempty"`
 }
 
 // DownloadErrors are the reasons Marquee Player gives for a failed download:
@@ -71,8 +73,13 @@ func (d *Device) ParsedInfo() *DeviceInfo {
 
 func (s *Store) SetDeviceInfo(ctx context.Context, id int64, info DeviceInfo) error {
 	// The player's word is stored as it is, so only known reasons go in.
-	if f := info.Files; f != nil && !slices.Contains(DownloadErrors, f.Error) {
-		f.Error = ""
+	if f := info.Files; f != nil {
+		if !slices.Contains(DownloadErrors, f.Error) {
+			f.Error = ""
+		}
+		if len(f.Current) > 80 {
+			f.Current = ""
+		}
 	}
 	b, err := json.Marshal(info)
 	if err != nil {

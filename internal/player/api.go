@@ -88,7 +88,10 @@ type manifestZone struct {
 }
 
 type manifestFile struct {
-	Name       string `json:"name"`
+	Name string `json:"name"`
+	// Title is the file's name in the media library, for the player's
+	// download screen.
+	Title      string `json:"title,omitempty"`
 	URL        string `json:"url"`
 	SHA256     string `json:"sha256"`
 	Size       int64  `json:"size"`
@@ -197,7 +200,7 @@ func (h *Handler) manifest(ctx context.Context, r *http.Request, d *store.Device
 		name := f.FileName()
 		if !files[name] {
 			files[name] = true
-			m.Files = append(m.Files, manifestFile{Name: name, URL: base + "/m/" + name, SHA256: f.SHA256,
+			m.Files = append(m.Files, manifestFile{Name: name, Title: f.Name, URL: base + "/m/" + name, SHA256: f.SHA256,
 				Size: f.Size, Kind: f.Kind, Width: f.Width, Height: f.Height, DurationMS: f.DurationMS})
 		}
 		return name

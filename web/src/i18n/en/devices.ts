@@ -134,6 +134,7 @@ export const devices: Record<string, string> = {
   "няма кампании": "no campaigns",
   "изтегля {ready} от {total} файла": "downloading {ready} of {total} files",
   "{pct}% ({done} от {total} MB)": "{pct}% ({done} of {total} MB)",
+  "Сега тегли „{name}“": "Now downloading “{name}”",
   "няма място на устройството": "no room on the device",
   "връзката прекъсва, продължава при следващия опит": "the connection breaks, it goes on at the next try",
   "хъбът не даде файла, опитва пак": "the hub did not give the file, trying again",

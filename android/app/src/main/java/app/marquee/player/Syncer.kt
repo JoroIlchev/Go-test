@@ -31,9 +31,10 @@ class Syncer(
         fun onProgress(p: Progress) {}
     }
 
-    /** How the downloads go: files and bytes on disk of the manifest's, and
-     *  why the last try failed ("" while all is well). The hub shows it. */
-    data class Progress(val ready: Int, val total: Int, val done: Long, val size: Long, val error: String = "") {
+    /** How the downloads go: files and bytes on disk of the manifest's, the
+     *  file coming now (null when none), and why the last try failed (""
+     *  while all is well). The hub shows it. */
+    data class Progress(val ready: Int, val total: Int, val done: Long, val size: Long, val error: String = "", val current: MediaFile? = null) {
         val percent get() = if (size > 0) (done * 100 / size).toInt() else 0
     }
 
@@ -70,7 +71,8 @@ class Syncer(
                     val report = info.toJson()
                     progress?.let { p ->
                         report.put("files", JSONObject().put("ready", p.ready).put("total", p.total)
-                            .put("done_bytes", p.done).put("total_bytes", p.size).put("error", p.error))
+                            .put("done_bytes", p.done).put("total_bytes", p.size).put("error", p.error)
+                            .put("current", p.current?.name ?: ""))
                     }
                     val (m, raw) = hub.sync(report, version, wait = version.isNotEmpty())
                     post { listener.onConnection(Connection.OK) }
@@ -106,9 +108,9 @@ class Syncer(
             // One download at a time writes a file's part.
             previous?.cancelAndJoin()
             val size = m.files.sumOf { it.size }
-            fun report(error: String, current: Long = 0L) {
+            fun report(error: String, coming: MediaFile? = null, have: Long = 0L) {
                 val here = m.files.filter { file(it.name).exists() }
-                val p = Progress(here.size, m.files.size, here.sumOf { it.size } + current, size, error)
+                val p = Progress(here.size, m.files.size, here.sumOf { it.size } + have, size, error, coming)
                 progress = p
                 post { listener.onProgress(p) }
             }
@@ -120,7 +122,7 @@ class Syncer(
                     val dest = file(f.name)
                     if (!dest.exists()) {
                         try {
-                            hub.download(f, dest, alive = { isActive }) { have -> report(error, have) }
+                            hub.download(f, dest, alive = { isActive }) { have -> report(error, f, have) }
                         } catch (e: Exception) {
                             if (!isActive) return@launch
                             Log.w(App.TAG, "download failed: $e")
