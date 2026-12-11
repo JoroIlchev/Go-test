@@ -90,6 +90,30 @@ func CheckImage(ext string, width, height int) []Warning {
 }
 
 // Convertible reports whether converting the video would fix its warnings.
+// ConvertPlan is the least work that makes a video with these warnings safe
+// for the players: "" when nothing is wrong, "remux" when only the container
+// is, "audio" when the picture is fine but the sound is not (in whatever
+// container), else "encode".
+func ConvertPlan(w []Warning) string {
+	plan := ""
+	for _, x := range w {
+		switch {
+		case x.Level == "info":
+		case x.Code == "container":
+			if plan == "" {
+				plan = "remux"
+			}
+		case x.Code == "audio":
+			if plan != "encode" {
+				plan = "audio"
+			}
+		default:
+			return "encode"
+		}
+	}
+	return plan
+}
+
 func Convertible(kind string, w []Warning) bool {
 	if kind != "video" {
 		return false

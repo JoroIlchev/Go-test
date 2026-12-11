@@ -40,6 +40,9 @@ type mediaItem struct {
 	Warnings    []media.Warning
 	Step        string
 	Progress    float64
+	Position    int
+	ETA         int    `json:"eta_s"`
+	AudioCodec  string `json:"audio_codec"`
 }
 
 func (c *client) upload(nodeID int64, filename string, data []byte) (int, []struct {

@@ -28,10 +28,22 @@ const ACCEPT = ".jpg,.jpeg,.png,.gif,.webp,.mp4,.m4v,.mov,.webm,.mkv,.avi,.mp3,.
 type KindFilter = "all" | "image" | "video" | "audio";
 const kindLabel = { image: "Снимка", video: "Видео", audio: "Аудио" }; // translated where shown
 
+/** "~3 мин" for an estimate in seconds. */
+function eta(s?: number) {
+  if (!s) return "";
+  if (s < 60) return " · " + t("под 1 мин");
+  if (s < 3600) return " · ~" + t("{n} мин", { n: Math.round(s / 60) });
+  return " · ~" + t("{h} ч {m} мин", { h: Math.floor(s / 3600), m: Math.round((s % 3600) / 60) });
+}
+
 /** What the hub is doing to a file still processing. */
 function processingLabel(m: Media) {
-  if (m.step === "queued") return t("На опашка…");
-  if (m.step === "convert") return m.progress ? t("Конвертиране… {p}%", { p: Math.floor(m.progress * 100) }) : t("Конвертиране…");
+  if (m.step === "queued") {
+    return m.position ? t("На опашка, № {n}", { n: m.position }) + eta(m.eta_s) : t("На опашка…");
+  }
+  if (m.step === "convert") {
+    return (m.progress ? t("Конвертиране… {p}%", { p: Math.floor(m.progress * 100) }) : t("Конвертиране…")) + eta(m.eta_s);
+  }
   return t("Проверка…");
 }
 

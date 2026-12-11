@@ -22,27 +22,29 @@ import (
 	"marquee/internal/store"
 )
 
-// Worker processes media one at a time: probing and thumbnails for uploads,
-// ffmpeg re-encoding for conversions. One at a time keeps a busy ffmpeg from
-// starving the HTTP server on a small machine.
+// Worker processes media in two lanes, one file at a time in each. The quick
+// lane checks uploads, makes thumbnails, shrinks images and repackages
+// videos; the heavy one re-encodes videos and renders slideshows, which can
+// take minutes. So a check never waits behind somebody's long video, and a
+// small machine runs at most one encode at a time.
 type Worker struct {
 	store   *store.Store
 	storage *Storage
 	tools   Tools
 	log     *slog.Logger
-	queue   chan int64
+	quick   *lane
+	heavy   *lane
 	options func(context.Context) Options
 	loc     *time.Location // for countdown boards; nil = the machine's zone
 	web     *http.Client   // reads boards' tables and forecasts
 	boardMu sync.Mutex     // one board recipe change at a time
 
-	curMu sync.Mutex // the item being processed, to stop it when deleted
-	cur   int64
-	stop  context.CancelFunc
-	done  chan struct{}
-	step  string  // what is being done to it: "check" or "convert"
-	frac  float64 // how far a conversion is, 0..1
+	speedMu sync.Mutex
+	speed   float64 // seconds a conversion takes per second of video, learnt as they finish
 }
+
+// errHeavy says the quick lane has passed the file on to the heavy one.
+var errHeavy = errors.New("passed on to the heavy lane")
 
 // Time limits, so a file that makes ffmpeg hang fails instead of holding up
 // every upload after it. A conversion gets time in proportion to the video.
@@ -55,25 +57,8 @@ func encodeTimeout(durationMS int64) time.Duration {
 	return 15*time.Minute + 10*time.Duration(durationMS)*time.Millisecond
 }
 
-// Progress tells what the worker is doing to item id: "check" or "convert"
-// with the share done, or "" when it is not on it (waiting in the queue).
-func (w *Worker) Progress(id int64) (step string, frac float64) {
-	w.curMu.Lock()
-	defer w.curMu.Unlock()
-	if w.cur != id {
-		return "", 0
-	}
-	return w.step, w.frac
-}
-
-func (w *Worker) setStep(step string, frac float64) {
-	w.curMu.Lock()
-	w.step, w.frac = step, frac
-	w.curMu.Unlock()
-}
-
 func NewWorker(st *store.Store, storage *Storage, tools Tools, log *slog.Logger) *Worker {
-	return &Worker{store: st, storage: storage, tools: tools, log: log, queue: make(chan int64, 10000),
+	return &Worker{store: st, storage: storage, tools: tools, log: log, quick: newLane(), heavy: newLane(), speed: 1,
 		options: func(context.Context) Options { return DefaultOptions() }, web: SafeWebClient()}
 }
 
@@ -85,68 +70,60 @@ func (w *Worker) SetOptions(f func(context.Context) Options) { w.options = f }
 
 // Enqueue schedules a media item; it never blocks the caller.
 func (w *Worker) Enqueue(id int64) {
-	select {
-	case w.queue <- id:
-	default:
-		w.log.Warn("Опашката за обработка е пълна; файлът ще се обработи след рестарт", "файл", id)
+	j := job{ID: id}
+	if m, err := w.store.Media(context.Background(), id); err == nil {
+		j.Client = m.ClientID
 	}
+	w.quick.push(j)
 }
 
-// Run resumes items left "processing" by a previous run, then serves the queue.
+// Run resumes items left "processing" by a previous run, then serves both
+// lanes until ctx ends.
 func (w *Worker) Run(ctx context.Context) {
 	if pending, err := w.store.MediaByStatus(ctx, "processing"); err == nil {
 		for _, m := range pending {
-			w.Enqueue(m.ID)
+			w.quick.push(job{ID: m.ID, Client: m.ClientID})
 		}
 	}
+	go w.serve(ctx, w.heavy, w.processHeavy)
+	w.serve(ctx, w.quick, w.process)
+}
+
+func (w *Worker) serve(ctx context.Context, l *lane, process func(context.Context, job) error) {
 	for {
-		select {
-		case <-ctx.Done():
-			return
-		case id := <-w.queue:
-			item, stop := context.WithCancel(ctx)
-			done := make(chan struct{})
-			w.curMu.Lock()
-			w.cur, w.stop, w.done, w.step, w.frac = id, stop, done, "check", 0
-			w.curMu.Unlock()
-			err := w.process(item, id)
-			// A stopped item was deleted: nothing to mark, whatever ffmpeg said.
-			if err != nil && item.Err() == nil && !errors.Is(err, context.Canceled) {
-				w.log.Error("Файлът не можа да се обработи", "файл", id, "грешка", err)
-				w.store.MarkMediaFailed(context.Background(), id, err.Error())
+		j, item, ok := l.next(ctx)
+		if !ok {
+			select {
+			case <-ctx.Done():
+				return
+			case <-l.wake:
+				continue
 			}
-			w.curMu.Lock()
-			w.cur, w.stop, w.done = 0, nil, nil
-			w.curMu.Unlock()
-			stop()
-			close(done)
 		}
+		err := process(reportTo(item, l), j)
+		// A stopped item was deleted: nothing to mark, whatever ffmpeg said.
+		if err != nil && !errors.Is(err, errHeavy) && item.Err() == nil && !errors.Is(err, context.Canceled) {
+			w.log.Error("Файлът не можа да се обработи", "файл", j.ID, "грешка", err)
+			w.store.MarkMediaFailed(context.Background(), j.ID, err.Error())
+		}
+		l.finish()
 	}
 }
 
-// Stop ends the processing of item id, if it is under way, and waits until
+// Stop ends the processing of item id, waiting or under way, and waits until
 // its ffmpeg has let go of the files; the item is about to be deleted. False
 // if it is still at work after a while: deleting it then is not safe, as its
 // id goes to the next upload and the old work would land on that.
 func (w *Worker) Stop(id int64) bool {
-	w.curMu.Lock()
-	if w.cur != id || w.stop == nil {
-		w.curMu.Unlock()
-		return true
-	}
-	stop, done := w.stop, w.done
-	w.curMu.Unlock()
-	stop()
-	select {
-	case <-done:
-		return true
-	case <-time.After(30 * time.Second):
-		return false
-	}
+	w.quick.remove(id)
+	w.heavy.remove(id)
+	return w.quick.halt(id) && w.heavy.halt(id)
 }
 
-func (w *Worker) process(ctx context.Context, id int64) error {
-	m, err := w.store.Media(ctx, id)
+// process is the quick lane: it checks the item, or passes it on to the
+// heavy lane when it needs an encode.
+func (w *Worker) process(ctx context.Context, j job) error {
+	m, err := w.store.Media(ctx, j.ID)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
@@ -157,12 +134,52 @@ func (w *Worker) process(ctx context.Context, id int64) error {
 		return nil
 	}
 	if m.SHA256 == "" && m.Recipe != "" {
-		return w.render(ctx, m)
+		if m.Kind == "image" { // a board: drawn in a moment
+			return w.render(ctx, m)
+		}
+		dur := int64(60_000)
+		if sh, err := ParseSlideshow(m.Recipe); err == nil {
+			dur = int64(sh.TotalS() * 1000)
+		}
+		w.heavy.push(job{ID: m.ID, Client: m.ClientID, DurationMS: dur})
+		return errHeavy
 	}
 	if m.SHA256 == "" && m.SourceID.Valid {
-		return w.convert(ctx, m)
+		var dur int64
+		if src, err := w.store.Media(ctx, m.SourceID.Int64); err == nil {
+			dur = src.DurationMS
+		}
+		w.heavy.push(job{ID: m.ID, Client: m.ClientID, DurationMS: dur})
+		return errHeavy
 	}
 	return w.inspect(ctx, m, true)
+}
+
+// processHeavy is the heavy lane: encodes and slideshows.
+func (w *Worker) processHeavy(ctx context.Context, j job) error {
+	m, err := w.store.Media(ctx, j.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if m.Status != "processing" {
+		return nil
+	}
+	start := time.Now()
+	switch {
+	case m.SHA256 == "" && m.Recipe != "":
+		err = w.render(ctx, m)
+	case m.SHA256 == "" && m.SourceID.Valid:
+		err = w.convert(ctx, m)
+	default:
+		err = w.autoConvert(ctx, m)
+	}
+	if err == nil && m.Kind == "video" && m.Recipe == "" {
+		w.learnSpeed(time.Since(start), j.DurationMS)
+	}
+	return err
 }
 
 // inspect probes the item's file and marks it ready. For a fresh upload
@@ -198,28 +215,84 @@ func (w *Worker) inspect(ctx context.Context, m *store.Media, prepare bool) erro
 	case "video":
 		if upload && opts.VideoAuto != "off" && w.tools.FFmpeg != "" {
 			r, err := w.tools.Probe(ctx, path)
-			if err == nil && (opts.VideoAuto == "always" || Convertible("video", CheckVideo(m.Ext, r))) {
+			if err != nil {
+				break // inspectWith reports it
+			}
+			plan := ConvertPlan(CheckVideo(m.Ext, r))
+			if opts.VideoAuto == "always" {
+				plan = "encode"
+			}
+			if plan == "remux" || plan == "audio" {
+				// Quick: the picture is copied as it is.
+				err := w.repackage(ctx, m, plan, r.DurationMS)
+				if err == nil || ctx.Err() != nil {
+					return err
+				}
+				w.log.Warn("Препакетирането не успя; видеото ще се конвертира", "видео", m.Name, "грешка", err)
+				plan = "encode"
+			}
+			if plan == "encode" {
 				w.log.Info("Автоматично конвертиране на видео", "видео", m.Name)
-				out, err := w.encode(ctx, path, r.Height > r.Width, r.DurationMS, opts)
-				if err != nil {
-					return fmt.Errorf(i18n.T("автоматичното конвертиране не успя: %w"), err)
-				}
-				defer os.Remove(out)
-				old := *m
-				if err := w.replace(m, out, "mp4"); err != nil {
-					return err
-				}
-				note := Warning{Level: "info", Code: "converted",
-					Message: i18n.Tf("Конвертирано автоматично за плейърите (оригинал: %s, %s).", strings.ToUpper(old.Ext), formatSize(old.Size))}
-				if err := w.inspectWith(ctx, m, note); err != nil {
-					return err
-				}
-				w.dropUnused(ctx, &old)
-				return nil
+				w.heavy.push(job{ID: m.ID, Client: m.ClientID, DurationMS: r.DurationMS})
+				return errHeavy
 			}
 		}
 	}
 	return w.inspectWith(ctx, m)
+}
+
+// repackage puts the video's picture as it is into MP4, with the sound as it
+// is ("remux") or turned into AAC ("audio"): seconds, where an encode takes
+// minutes.
+func (w *Worker) repackage(ctx context.Context, m *store.Media, plan string, durationMS int64) error {
+	tmp, err := w.storage.TempFile("repack-*.mp4")
+	if err != nil {
+		return err
+	}
+	out := tmp.Name()
+	tmp.Close()
+	defer os.Remove(out)
+	ctx, cancel := context.WithTimeout(ctx, encodeTimeout(durationMS))
+	defer cancel()
+	if err := w.ffmpeg(ctx, repackArgs(w.storage.Path(m.SHA256, m.Ext), out, plan == "audio")); err != nil {
+		return err
+	}
+	old := *m
+	if err := w.replace(m, out, "mp4"); err != nil {
+		return err
+	}
+	note := Warning{Level: "info", Code: "converted",
+		Message: i18n.Tf("Препакетирано в MP4 без прекодиране на картината (оригинал: %s, %s).", strings.ToUpper(old.Ext), formatSize(old.Size))}
+	if err := w.inspectWith(ctx, m, note); err != nil {
+		return err
+	}
+	w.dropUnused(ctx, &old)
+	return nil
+}
+
+// autoConvert re-encodes an upload in place, in the heavy lane.
+func (w *Worker) autoConvert(ctx context.Context, m *store.Media) error {
+	path := w.storage.Path(m.SHA256, m.Ext)
+	r, err := w.tools.Probe(ctx, path)
+	if err != nil {
+		return err
+	}
+	out, err := w.encode(ctx, path, r.Height > r.Width, r.DurationMS, w.optionsFor(ctx, m))
+	if err != nil {
+		return fmt.Errorf(i18n.T("автоматичното конвертиране не успя: %w"), err)
+	}
+	defer os.Remove(out)
+	old := *m
+	if err := w.replace(m, out, "mp4"); err != nil {
+		return err
+	}
+	note := Warning{Level: "info", Code: "converted",
+		Message: i18n.Tf("Конвертирано автоматично за плейърите (оригинал: %s, %s).", strings.ToUpper(old.Ext), formatSize(old.Size))}
+	if err := w.inspectWith(ctx, m, note); err != nil {
+		return err
+	}
+	w.dropUnused(ctx, &old)
+	return nil
 }
 
 // optionsFor is how m is prepared: the choice made when it was uploaded,
@@ -376,7 +449,6 @@ func (w *Worker) encode(ctx context.Context, in string, portrait bool, durationM
 	limit := encodeTimeout(durationMS)
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	w.setStep("convert", 0)
 	args := append([]string{"-progress", "pipe:1", "-nostats"}, opts.videoArgs(in, out, portrait)...)
 	if err := w.ffmpegProgress(ctx, args, durationMS); err != nil {
 		os.Remove(out)
@@ -831,7 +903,7 @@ func (w *Worker) ffmpegProgress(ctx context.Context, args []string, durationMS i
 	for sc.Scan() {
 		v, ok := strings.CutPrefix(sc.Text(), "out_time_us=")
 		if us, err := strconv.ParseInt(v, 10, 64); ok && err == nil && durationMS > 0 {
-			w.setStep("convert", min(max(float64(us)/1000/float64(durationMS), 0), 0.99))
+			report(ctx, min(max(float64(us)/1000/float64(durationMS), 0), 0.99))
 		}
 	}
 	if err := cmd.Wait(); err != nil {

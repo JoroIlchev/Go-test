@@ -28,6 +28,8 @@ func init() {
 		"Снимката не можа да се смали; остава оригиналът":                        "The image could not be scaled down; the original stays",
 		"Смалена от %d×%d (%s), за да се побере в екран %d×%d.":                  "Scaled down from %d×%d (%s) to fit a %d×%d screen.",
 		"Снимката е смалена":                                                     "Image scaled down",
+		"Препакетирането не успя; видеото ще се конвертира":                      "Repackaging failed; the video will be converted",
+		"Препакетирано в MP4 без прекодиране на картината (оригинал: %s, %s).":   "Repackaged into MP4 without re-encoding the picture (original: %s, %s).",
 		"Автоматично конвертиране на видео":                                      "Automatic video conversion",
 		"автоматичното конвертиране не успя: %w":                                 "automatic conversion failed: %w",
 		"Конвертирано автоматично за плейърите (оригинал: %s, %s).":              "Converted automatically for the players (original: %s, %s).",

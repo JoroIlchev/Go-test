@@ -23,10 +23,13 @@ type mediaDTO struct {
 	CanEdit     bool            `json:"can_edit"`
 	Convertible bool            `json:"convertible"`
 	IsBoard     bool            `json:"is_board"` // drawn from text; can be edited
-	// While processing: "queued" behind other files, "check" or "convert",
-	// and how far a conversion is (0..1).
+	// While processing: "queued" behind other files, "check" or "convert";
+	// how far a conversion is (0..1), its place among the conversions
+	// waiting and roughly how many seconds until it is done.
 	Step     string  `json:"step,omitempty"`
 	Progress float64 `json:"progress,omitempty"`
+	Position int     `json:"position,omitempty"`
+	ETA      int     `json:"eta_s,omitempty"`
 }
 
 func (s *Server) toMediaDTO(u *store.User, m *store.Media, nodeOf func(int64) *store.Node) mediaDTO {
@@ -42,7 +45,9 @@ func (s *Server) toMediaDTO(u *store.User, m *store.Media, nodeOf func(int64) *s
 		d.SourceID = &m.SourceID.Int64
 	}
 	if m.Status == "processing" {
-		if d.Step, d.Progress = s.worker.Progress(m.ID); d.Step == "" {
+		st := s.worker.Status(m.ID)
+		d.Step, d.Progress, d.Position, d.ETA = st.Step, st.Progress, st.Position, int(st.ETA.Seconds())
+		if d.Step == "" {
 			d.Step = "queued"
 		}
 	}

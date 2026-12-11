@@ -441,7 +441,7 @@ func (sh Slideshow) Job(images []string, audio, logo, qr, out string) Job {
 		args = append(args, "-map", "[a]", "-c:a", "aac", "-b:a", "128k", "-ac", "2")
 	}
 	args = append(args,
-		"-c:v", "libx264", "-preset", "medium", "-crf", "20",
+		"-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
 		"-profile:v", "high", "-level:v", "4.1", "-pix_fmt", "yuv420p",
 		"-r", strconv.Itoa(slideshowFPS), "-g", strconv.Itoa(2*slideshowFPS))
 	args = append(append(append(args, colorArgs()...), threadArgs()...), "-t", num(total), "-movflags", "+faststart", out)

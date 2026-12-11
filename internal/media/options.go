@@ -84,6 +84,19 @@ func (o Options) imageArgs(src, dst string) []string {
 	return []string{"-v", "error", "-y", "-i", src, "-vf", scale, "-frames:v", "1", "-q:v", strconv.Itoa(o.ImageQ), dst}
 }
 
+// repackArgs copies src's picture as it is into MP4, with its sound copied
+// too or turned into AAC (audio). Timestamps are made up for containers such
+// as AVI that may lack them.
+func repackArgs(src, dst string, audio bool) []string {
+	args := []string{"-v", "error", "-y", "-fflags", "+genpts", "-i", src, "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "copy"}
+	if audio {
+		args = append(args, "-c:a", "aac", "-b:a", "128k", "-ac", "2")
+	} else {
+		args = append(args, "-c:a", "copy")
+	}
+	return append(args, "-movflags", "+faststart", dst)
+}
+
 // videoArgs re-encodes src to H.264/AAC MP4 within the size limit and 30 fps,
 // in limited-range BT.709 colour: full-range ("yuvj") video, which ffmpeg
 // makes from JPEG photos, shows black or frozen on some hardware decoders.
@@ -97,7 +110,7 @@ func (o Options) videoArgs(src, dst string, portrait bool) []string {
 		":force_original_aspect_ratio=decrease:force_divisible_by=2:out_range=tv:out_color_matrix=bt709,format=yuv420p"
 	return append([]string{"-v", "error", "-y", "-i", src,
 		"-map", "0:v:0", "-map", "0:a:0?",
-		"-c:v", "libx264", "-preset", "medium", "-crf", strconv.Itoa(o.VideoCRF),
+		"-c:v", "libx264", "-preset", "veryfast", "-crf", strconv.Itoa(o.VideoCRF),
 		"-profile:v", "high", "-level:v", "4.1", "-pix_fmt", "yuv420p",
 		"-maxrate", "8M", "-bufsize", "16M", "-fpsmax", "30", "-vf", scale},
 		append(append(colorArgs(), threadArgs()...), "-c:a", "aac", "-b:a", "128k", "-ac", "2",

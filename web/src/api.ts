@@ -165,6 +165,10 @@ export interface Media {
   /** While processing: waiting behind other files, being checked or converted. */
   step?: "queued" | "check" | "convert";
   progress?: number;
+  /** Its place among the conversions waiting, from 1. */
+  position?: number;
+  /** Roughly how many seconds until it is done. */
+  eta_s?: number;
 }
 
 /** A picture the hub draws from text (menu, price list, hours, timetable). */
