@@ -39,6 +39,8 @@ type Device struct {
 	Storage string `json:"storage"`
 	// Tags label the screen ("Рецепция", "Тотем") as Node.Tags label sites.
 	Tags []string `json:"tags"`
+	// HoldUpdates keeps this screen on the Marquee Player version it has.
+	HoldUpdates bool `json:"hold_updates"`
 }
 
 // HasTag reports whether the screen carries any of tags, ignoring case.
@@ -99,14 +101,14 @@ var ErrNotFound = errors.New("not found")
 
 const deviceCols = `id, node_id, uuid, name, token, pairing_code, status, auth_mode,
 	auth_user, auth_pass_hash, user_agent, last_ip, last_seen_at, created_at, next_check_at, offline_since, info,
-	served_versions, served_at, orientation, storage, tags`
+	served_versions, served_at, orientation, storage, tags, hold_updates`
 
 func scanDevice(row interface{ Scan(...any) error }) (*Device, error) {
 	var d Device
 	var tags string
 	err := row.Scan(&d.ID, &d.NodeID, &d.UUID, &d.Name, &d.Token, &d.PairingCode, &d.Status,
 		&d.AuthMode, &d.AuthUser, &d.AuthPassHash, &d.UserAgent, &d.LastIP, &d.LastSeenAt, &d.CreatedAt,
-		&d.NextCheckAt, &d.OfflineSince, &d.Info, &d.ServedVersions, &d.ServedAt, &d.Orientation, &d.Storage, &tags)
+		&d.NextCheckAt, &d.OfflineSince, &d.Info, &d.ServedVersions, &d.ServedAt, &d.Orientation, &d.Storage, &tags, &d.HoldUpdates)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -231,6 +233,7 @@ type DeviceUpdate struct {
 	Orientation  *string
 	Storage      *string
 	Tags         *[]string
+	HoldUpdates  *bool
 }
 
 func (s *Store) UpdateDevice(ctx context.Context, id int64, upd DeviceUpdate) (*Device, error) {
@@ -285,6 +288,9 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, upd DeviceUpdate) (*
 		js, _ := json.Marshal(tags)
 		add("tags", string(js))
 	}
+	if upd.HoldUpdates != nil {
+		add("hold_updates", *upd.HoldUpdates)
+	}
 	if len(sets) > 0 {
 		args = append(args, id)
 		if _, err := s.db.ExecContext(ctx,
@@ -300,7 +306,7 @@ func (s *Store) UpdateDevice(ctx context.Context, id int64, upd DeviceUpdate) (*
 		return nil, err
 	}
 	// A player waiting on its sync gets the change at once.
-	if upd.Site != nil || upd.Status != nil || upd.Orientation != nil || upd.Storage != nil || upd.Tags != nil {
+	if upd.Site != nil || upd.Status != nil || upd.Orientation != nil || upd.Storage != nil || upd.Tags != nil || upd.HoldUpdates != nil {
 		s.notify()
 	}
 	if upd.Site != nil || upd.Status != nil {

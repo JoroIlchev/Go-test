@@ -180,6 +180,9 @@ func (h *Handler) manifest(ctx context.Context, r *http.Request, d *store.Device
 		m.App = &manifestApp{URL: requestBase(r, h.cfg.PublicURL) + "/app/" + AppName, SHA256: rel.SHA256, Size: rel.Size}
 	}
 	if d.Status != "active" || !d.NodeID.Valid {
+		if d.HoldUpdates {
+			m.App = nil
+		}
 		m.Status = "pending"
 		m.PairingCode = d.PairingCode
 		m.Version = versionOf(m)
@@ -190,6 +193,15 @@ func (h *Handler) manifest(ctx context.Context, r *http.Request, d *store.Device
 		return nil, err
 	}
 	m.Site = site.Name
+	// Kept on its version: without the hub's APK in the manifest the player
+	// has nothing to offer.
+	held, err := h.store.UpdatesHeld(ctx, d, site)
+	if err != nil {
+		return nil, err
+	}
+	if held {
+		m.App = nil
+	}
 	playables, media, labelOf, err := h.live(ctx, site, d)
 	if err != nil {
 		return nil, err

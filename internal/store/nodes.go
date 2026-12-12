@@ -29,6 +29,9 @@ type Node struct {
 	// Tags label a site ("Мол", "Голяма зала") so a campaign can play on
 	// every site with the label, whatever division it is in.
 	Tags []string `json:"tags"`
+	// HoldUpdates keeps every player under the node on the Marquee Player
+	// version it has: the hub stops offering its own.
+	HoldUpdates bool `json:"hold_updates"`
 }
 
 var (
@@ -52,12 +55,12 @@ func (n *Node) AncestorIDs() []int64 {
 // IsUnder reports whether n is anc or one of its descendants.
 func (n *Node) IsUnder(anc *Node) bool { return strings.HasPrefix(n.Path, anc.Path) }
 
-const nodeCols = `id, parent_id, client_id, kind, name, path, created_at, house, self_tree, max_sites, tags`
+const nodeCols = `id, parent_id, client_id, kind, name, path, created_at, house, self_tree, max_sites, tags, hold_updates`
 
 func scanNode(row interface{ Scan(...any) error }) (*Node, error) {
 	var n Node
 	var tags string
-	err := row.Scan(&n.ID, &n.ParentID, &n.ClientID, &n.Kind, &n.Name, &n.Path, &n.CreatedAt, &n.House, &n.SelfTree, &n.MaxSites, &tags)
+	err := row.Scan(&n.ID, &n.ParentID, &n.ClientID, &n.Kind, &n.Name, &n.Path, &n.CreatedAt, &n.House, &n.SelfTree, &n.MaxSites, &tags, &n.HoldUpdates)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -233,6 +236,41 @@ func (s *Store) SetNodeTags(ctx context.Context, id int64, tags []string) error 
 	}
 	s.notify() // the site's screens may now get campaigns aimed at a label
 	return nil
+}
+
+// SetHoldUpdates keeps the players under a node on the version they have,
+// or lets them update again.
+func (s *Store) SetHoldUpdates(ctx context.Context, id int64, hold bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE nodes SET hold_updates = ? WHERE id = ?`, hold, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	s.notify() // a player waiting on its sync stops or starts being offered the update
+	return nil
+}
+
+// UpdatesHeld tells whether the device is kept on its player version, by
+// itself or by its site or a node above it.
+func (s *Store) UpdatesHeld(ctx context.Context, d *Device, site *Node) (bool, error) {
+	if d.HoldUpdates {
+		return true, nil
+	}
+	if site == nil {
+		return false, nil
+	}
+	for _, id := range site.AncestorIDs() {
+		var hold bool
+		if err := s.db.QueryRowContext(ctx, `SELECT hold_updates FROM nodes WHERE id = ?`, id).Scan(&hold); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return false, err
+		}
+		if hold {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // MoveNode puts n under parent as kind ("group" or "site"), with everything

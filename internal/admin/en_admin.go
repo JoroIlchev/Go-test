@@ -19,6 +19,8 @@ func init() {
 		"Създадено звено":                     "Node created",
 		"Сменен пакет на клиента":             "Client plan changed",
 		"Сменени етикети":                     "Labels changed",
+		"Спряно обновяване на плейъра":        "Player updates stopped",
+		"Пуснато обновяване на плейъра":       "Player updates allowed",
 		"Преместена кампания":                 "Campaign moved",
 		"Изтеглена кампания":                  "Campaign downloaded",
 		"Внесена кампания":                    "Campaign imported",

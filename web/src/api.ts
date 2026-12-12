@@ -50,6 +50,8 @@ export interface TreeNode {
   house?: boolean;
   /** A site's labels, which campaigns can aim at. */
   tags?: string[];
+  /** The operator keeps the players under it on their version. */
+  hold_updates?: boolean;
 }
 
 /** A screen's campaigns for now, today and tomorrow, and whether it got them. */
@@ -82,6 +84,8 @@ export interface Device {
   storage: Storage;
   /** Labels on the screen, as on sites. */
   tags?: string[];
+  /** The operator keeps this screen on its player version. */
+  hold_updates?: boolean;
   pairing_code?: string;
   auth_mode: "link" | "basic";
   auth_user: string;

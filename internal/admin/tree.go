@@ -22,6 +22,8 @@ type nodeDTO struct {
 	Name     string   `json:"name"`
 	House    bool     `json:"house,omitempty"`
 	Tags     []string `json:"tags,omitempty"`
+	// The operator keeps the players under it on their version.
+	HoldUpdates bool `json:"hold_updates,omitempty"`
 }
 
 // planDTO is a client's plan, as the tree hands it out per client.
@@ -60,10 +62,12 @@ type deviceDTO struct {
 	Storage string `json:"storage"`
 	// The screen's labels.
 	Tags []string `json:"tags"`
+	// The operator keeps this screen on its player version.
+	HoldUpdates bool `json:"hold_updates,omitempty"`
 }
 
 func toNodeDTO(n *store.Node) nodeDTO {
-	d := nodeDTO{ID: n.ID, ClientID: n.ClientID, Kind: n.Kind, Name: n.Name, House: n.House, Tags: n.Tags}
+	d := nodeDTO{ID: n.ID, ClientID: n.ClientID, Kind: n.Kind, Name: n.Name, House: n.House, Tags: n.Tags, HoldUpdates: n.HoldUpdates}
 	if n.ParentID.Valid {
 		d.ParentID = &n.ParentID.Int64
 	}
@@ -76,6 +80,7 @@ func toDeviceDTO(d *store.Device, u *store.User, publicURL string) deviceDTO {
 		ID: d.ID, Name: d.Name, Status: d.Status, AuthMode: d.AuthMode, AuthUser: d.AuthUser,
 		HasPassword: d.AuthPassHash != "", UserAgent: d.UserAgent, LastIP: d.LastIP, CreatedAt: d.CreatedAt,
 		Info: d.ParsedInfo(), Orientation: d.Orientation, Storage: d.Storage, Tags: d.Tags,
+		HoldUpdates: d.HoldUpdates,
 	}
 	if d.NodeID.Valid {
 		out.NodeID = &d.NodeID.Int64
@@ -512,6 +517,43 @@ func (s *Server) renameNode(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// setHoldUpdates keeps the players under a node on their version, or lets
+// them update again; the operator's people decide.
+func (s *Server) setHoldUpdates(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	n := s.pathNode(w, r)
+	if n == nil {
+		return
+	}
+	if !auth.Staff(u) {
+		forbidden(w)
+		return
+	}
+	if n.House {
+		writeErr(w, http.StatusBadRequest, "the house has no screens")
+		return
+	}
+	var in struct {
+		Hold bool `json:"hold"`
+	}
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if err := s.store.SetHoldUpdates(r.Context(), n.ID, in.Hold); err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	s.audit(r, holdAction(in.Hold), n.ID, "")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func holdAction(hold bool) string {
+	if hold {
+		return "updates.hold"
+	}
+	return "updates.allow"
+}
+
 // setNodeTags replaces a site's labels; the site's admins set them.
 func (s *Server) setNodeTags(w http.ResponseWriter, r *http.Request) {
 	u := userFrom(r)
@@ -700,13 +742,14 @@ func (s *Server) updateDevice(w http.ResponseWriter, r *http.Request) {
 		Orientation  *string   `json:"orientation"`
 		Storage      *string   `json:"storage"`
 		Tags         *[]string `json:"tags"`
+		HoldUpdates  *bool     `json:"hold_updates"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	// The client's admins name, move and turn their screens; blocking and
-	// access stay with the operator.
-	if !auth.Staff(u) && (in.Status != nil || in.AuthMode != nil || in.AuthUser != nil || in.AuthPassword != nil || in.RotateToken) {
+	// The client's admins name, move and turn their screens; blocking,
+	// access and the player's updates stay with the operator.
+	if !auth.Staff(u) && (in.Status != nil || in.AuthMode != nil || in.AuthUser != nil || in.AuthPassword != nil || in.RotateToken || in.HoldUpdates != nil) {
 		forbidden(w)
 		return
 	}
@@ -725,7 +768,7 @@ func (s *Server) updateDevice(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	upd := store.DeviceUpdate{Name: in.Name, Status: in.Status, AuthMode: in.AuthMode,
-		AuthUser: in.AuthUser, RotateToken: in.RotateToken, Orientation: in.Orientation, Storage: in.Storage, Tags: in.Tags}
+		AuthUser: in.AuthUser, RotateToken: in.RotateToken, Orientation: in.Orientation, Storage: in.Storage, Tags: in.Tags, HoldUpdates: in.HoldUpdates}
 	if in.SiteID != nil {
 		if upd.Site = s.siteFor(w, r, *in.SiteID); upd.Site == nil {
 			return
@@ -750,6 +793,9 @@ func (s *Server) updateDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	// Where the screen is now, so the client's journal shows it.
 	s.audit(r, "device.update", d.NodeID.Int64, d.Name)
+	if in.HoldUpdates != nil {
+		s.audit(r, holdAction(*in.HoldUpdates), d.NodeID.Int64, d.Name)
+	}
 	writeJSON(w, http.StatusOK, toDeviceDTO(d, u, s.hubURL(r.Context())))
 }
 

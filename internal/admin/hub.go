@@ -91,6 +91,8 @@ var actionLabels = map[string]string{
 	"node.move":          "Преместено звено",
 	"node.plan":          "Сменен пакет на клиента",
 	"node.tags":          "Сменени етикети",
+	"updates.hold":       "Спряно обновяване на плейъра",
+	"updates.allow":      "Пуснато обновяване на плейъра",
 	"campaign.move":      "Преместена кампания",
 	"campaign.export":    "Изтеглена кампания",
 	"campaign.import":    "Внесена кампания",

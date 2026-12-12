@@ -12,6 +12,7 @@ import { PollCard } from "./PollCard";
 import { BrandCard } from "./BrandCard";
 import { EmergencyCard } from "./EmergencyCard";
 import { PlanCard } from "./PlanCard";
+import { UpdatesCard } from "./UpdatesCard";
 import { ContentSummary, useNodeContent } from "./DeviceContent";
 import { t } from "./i18n";
 
@@ -138,6 +139,7 @@ export function NodePanel({ me, idx, node, serverTime, onChange, onSelect }: Pro
       </div>
 
       {staff && node.parent_id === null && <PlanCard node={node} plan={plan} onChange={onChange} />}
+      {staff && <UpdatesCard node={node} idx={idx} onChange={onChange} />}
       {node.kind === "site" && <TagsCard node={node} idx={idx} admin={admin} onChange={onChange} />}
       <PollCard node={node} />
       <BrandCard node={node} />

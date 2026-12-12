@@ -203,4 +203,13 @@ export const devices: Record<string, string> = {
   "Стара версия на плейъра": "Old player version",
   "Ще се обновят сами; ако обновяването е „с потвърждение на екрана“, някой трябва да натисне „Инсталирай“ на екрана.": "They update themselves; when updates need confirming on the screen, someone must press “Install” there.",
   "{has}, а актуалната е {latest}": "{has}, the current one is {latest}",
+  "Обновяване на плейъра": "Player updates",
+  "Спряно е за целия „{name}“: екраните тук остават на версията си.": "Stopped for all of “{name}”: the screens here keep their version.",
+  "Спри обновленията на Marquee Player за всички екрани тук": "Stop Marquee Player updates for every screen here",
+  "Спри обновленията на Marquee Player за този екран": "Stop Marquee Player updates for this screen",
+  "Екраните остават на версията, която имат, и не показват съобщение за обновяване; кампаниите и файловете идват както досега. Махнете отметката, когато искате да се обновят.": "The screens keep the version they have and show no update prompt; campaigns and files arrive as before. Clear the box when you want them updated.",
+  "на хъба е {version}, обновяването е спряно": "the hub has {version}, updates are stopped",
+  "Спряно от оператора": "Stopped by the operator",
+  "Обновленията за екрана са спрени.": "Updates for the screen are stopped.",
+  "Обновленията за екрана са пуснати.": "Updates for the screen are allowed again.",
 };

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api, errorText, type Device, type DeviceInfo, type Orientation, type Storage, type User } from "./api";
-import { ago, deviceState, formatBytes, isAdminOf, type TreeIndex, isStaff } from "./model";
+import { ago, deviceState, formatBytes, heldBy, isAdminOf, type TreeIndex, isStaff, updatesHeld } from "./model";
 import type { Selection } from "./App";
 import { Breadcrumb } from "./NodePanel";
 import { DeviceContentCard, useNodeContent } from "./DeviceContent";
@@ -52,7 +52,7 @@ export function DevicePanel({ me, idx, device: d, serverTime, playerApp, onChang
       {d.status === "active" && <DeviceContentCard c={content?.get(d.id)} serverTime={serverTime} onSelect={onSelect} />}
       {d.status === "active" && d.node_id !== null && <CalendarView nodeId={d.node_id} deviceId={d.id} onSelect={onSelect} />}
 
-      {d.info && <Hardware info={d.info} chosen={d.storage ?? ""} playerApp={playerApp} staff={isStaff(me)} />}
+      {d.info && <Hardware info={d.info} chosen={d.storage ?? ""} playerApp={playerApp} staff={isStaff(me)} held={updatesHeld(idx, d)} />}
 
       {site && d.status === "active" && (
         <DeviceTagsCard d={d} site={site} idx={idx} admin={isStaff(me) || isAdminOf(me, site, idx)} onChange={onChange} />
@@ -65,7 +65,7 @@ export function DevicePanel({ me, idx, device: d, serverTime, playerApp, onChang
   );
 }
 
-function Hardware({ info: i, chosen, playerApp, staff }: { info: DeviceInfo; chosen: Storage; playerApp?: string; staff: boolean }) {
+function Hardware({ info: i, chosen, playerApp, staff, held }: { info: DeviceInfo; chosen: Storage; playerApp?: string; staff: boolean; held: boolean }) {
   const behind = !!playerApp && !!i.app && i.app !== playerApp;
   const days = Math.floor(i.uptime_s / 86400);
   const hours = Math.floor((i.uptime_s % 86400) / 3600);
@@ -88,9 +88,11 @@ function Hardware({ info: i, chosen, playerApp, staff }: { info: DeviceInfo; cho
         <dt>{t("Работи от")}</dt><dd>{i.uptime_s ? (days ? t("{days} дни {hours} ч", { days, hours }) : t("{hours} ч", { hours })) : "—"}</dd>
         <dt>{t("Версия")}</dt><dd>Marquee Player {i.app}
           {playerApp && (behind
-            ? <> <span className="tag warn">{t("на хъба е {version}, ще се обнови", { version: playerApp })}</span></>
+            ? held
+              ? <span className="muted"> · {t("на хъба е {version}, обновяването е спряно", { version: playerApp })}</span>
+              : <> <span className="tag warn">{t("на хъба е {version}, ще се обнови", { version: playerApp })}</span></>
             : <span className="muted"> · {t("актуална")}</span>)}</dd>
-        <dt>{t("Обновяване")}</dt><dd>{i.installs === false
+        <dt>{t("Обновяване")}</dt><dd>{held ? t("Спряно от оператора") : i.installs === false
           ? <span className="tag warn">{t("Няма разрешение „Инсталиране на неизвестни приложения“: обновленията няма да минат")}</span>
           : i.owner ? t("Автоматично, без потвърждение") : t("Автоматично, с потвърждение на екрана")}</dd>
         {i.autostart !== undefined && <>
@@ -99,6 +101,27 @@ function Hardware({ info: i, chosen, playerApp, staff }: { info: DeviceInfo; cho
             : <span className="tag warn">{t("Няма разрешение „Показване върху други приложения“: няма да тръгва сам при включване и след обновяване")}</span>}</dd>
         </>}
       </dl>
+    </div>
+  );
+}
+
+/** The operator keeps this one screen on its player version. */
+function HoldCard({ d, idx, patch }: { d: Device; idx: TreeIndex; patch: (body: Record<string, unknown>, ok: string) => Promise<void> }) {
+  const site = d.node_id !== null ? idx.byId.get(d.node_id) : undefined;
+  const above = site ? heldBy(idx, site) : undefined;
+  return (
+    <div className="card">
+      <h3>{t("Обновяване на плейъра")}</h3>
+      {above ? (
+        <p>{t("Спряно е за целия „{name}“: екраните тук остават на версията си.", { name: above.name })}</p>
+      ) : (
+        <label className="radio">
+          <input type="checkbox" checked={!!d.hold_updates}
+            onChange={(e) => patch({ hold_updates: e.target.checked }, e.target.checked ? t("Обновленията за екрана са спрени.") : t("Обновленията за екрана са пуснати."))} />
+          {t("Спри обновленията на Marquee Player за този екран")}
+        </label>
+      )}
+      <p className="muted small">{t("Екраните остават на версията, която имат, и не показват съобщение за обновяване; кампаниите и файловете идват както досега. Махнете отметката, когато искате да се обновят.")}</p>
     </div>
   );
 }
@@ -221,6 +244,8 @@ function DeviceSettings({ d, me, idx, onChange, onSelect }: {
           <button type="button" className="ghost danger" onClick={remove}>{t("Премахни устройството")}</button>
         </div>
       </form>
+
+      {staff && d.info && <HoldCard d={d} idx={idx} patch={patch} />}
 
       {staff && <div className="card">
         {d.info ? <h3>{t("Достъп")}</h3> : <>

@@ -128,6 +128,7 @@ func New(st *store.Store, log *slog.Logger, cfg Config) *Server {
 	s.mux.Handle("GET /api/fonts/{id}/file", s.authed(s.fontFile))
 	s.mux.Handle("PUT /api/nodes/{id}/plan", s.authed(s.setPlan))
 	s.mux.Handle("PUT /api/nodes/{id}/tags", s.authed(s.setNodeTags))
+	s.mux.Handle("PUT /api/nodes/{id}/updates", s.authed(s.setHoldUpdates))
 
 	s.mux.Handle("GET /api/devices/pending", s.authed(s.pendingDevices))
 	s.mux.Handle("POST /api/devices/pair", s.authed(s.pairDevice))

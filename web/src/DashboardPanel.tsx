@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type Device, type DeviceContent, type TreeNode } from "./api";
-import { ago, deviceState, type TreeIndex } from "./model";
+import { ago, deviceState, type TreeIndex, updatesHeld } from "./model";
 import { downloadErrors } from "./DeviceContent";
 import type { Selection } from "./App";
 import { t } from "./i18n";
@@ -39,7 +39,8 @@ export function DashboardPanel({ idx, serverTime, playerApp, onSelect }: {
   const empty = active.filter((d) => of(d) && of(d)!.campaigns.length === 0);
   const missing = active.filter((d) => of(d)?.campaigns.some((c) => !c.received));
   const downloading = active.filter((d) => { const f = of(d)?.files; return !!f && f.ready < f.total; });
-  const old = active.filter((d) => !!playerApp && !!d.info?.app && d.info.app !== playerApp);
+  // Screens the operator keeps on their version are not behind by mistake.
+  const old = active.filter((d) => !!playerApp && !!d.info?.app && d.info.app !== playerApp && !updatesHeld(idx, d));
   const online = screens.filter((d) => state(d) === "online").length;
   const problems = new Set([...offline, ...never, ...empty, ...missing, ...downloading, ...old].map((d) => d.id)).size;
 

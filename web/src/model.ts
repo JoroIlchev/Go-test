@@ -87,6 +87,18 @@ export function portrait(d: Device): boolean {
   return tall;
 }
 
+/** The nearest of n and the nodes above it that keeps its screens on their
+ *  player version; undefined when none does. */
+export function heldBy(idx: TreeIndex, n: TreeNode): TreeNode | undefined {
+  return idx.chain(n).reverse().find((x) => x.hold_updates);
+}
+
+/** Whether the hub offers the screen no player update, as store.UpdatesHeld. */
+export function updatesHeld(idx: TreeIndex, d: Device): boolean {
+  const site = d.node_id !== null ? idx.byId.get(d.node_id) : undefined;
+  return !!d.hold_updates || (!!site && !!heldBy(idx, site));
+}
+
 const sameTag = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
 
 /** Whether the campaign reaches the screen, as campaign.Aimed decides on the
