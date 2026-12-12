@@ -151,6 +151,7 @@ func TestSystemdUnit(t *testing.T) {
 		[]string{"-domain", "ads.example.bg", "-acme-email", "a%b@x.bg", "-public-url", "https://$host"})
 	for _, want := range []string{
 		`ExecStart="/opt/marquee/marquee" "-domain" "ads.example.bg" "-acme-email" "a%%b@x.bg" "-public-url" "https://$$host"`,
+		"\nWorkingDirectory=/opt/marquee\n",
 		"User=georgi\nAmbientCapabilities=CAP_NET_BIND_SERVICE",
 		"Restart=always",
 		"WantedBy=multi-user.target",

@@ -18,7 +18,9 @@ func systemdUnit(exe, workDir, user string, args []string) string {
 	b.WriteString("After=network-online.target\nWants=network-online.target\n\n")
 	b.WriteString("[Service]\n")
 	fmt.Fprintf(&b, "ExecStart=%s\n", strings.Join(cmd, " "))
-	fmt.Fprintf(&b, "WorkingDirectory=%s\n", systemdQuote(workDir))
+	// A path setting, not a command line: quotes would be part of the path,
+	// which newer systemd strips and older (Debian 13) rejects as relative.
+	fmt.Fprintf(&b, "WorkingDirectory=%s\n", strings.ReplaceAll(workDir, "%", "%%"))
 	if user != "" {
 		fmt.Fprintf(&b, "User=%s\n", user)
 		b.WriteString("AmbientCapabilities=CAP_NET_BIND_SERVICE\n")
